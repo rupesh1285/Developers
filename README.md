@@ -23,7 +23,7 @@
 
 ## 🧠 What is Finalist?
 
-**Finalist** is a full-stack AI-powered competitive programming prep platform built to help developers ace DSA rounds at top companies. With 220+ curated problems, a Gemini-powered AI tutor that reads your live code, and a GitHub-style analytics dashboard — it's your personal interview weapon.
+**Finalist** is a full-stack AI-powered competitive programming prep platform built to help developers ace DSA rounds at top companies. With 200+ curated problems, a Gemini-powered AI tutor that reads your live code, and a GitHub-style analytics dashboard — it's your personal interview weapon.
 
 > 💡 **[View the full interactive README with animations →](https://rupesh1285.github.io/Developers/)**
 
@@ -49,7 +49,7 @@
 
 | 📚 Problems | 🔌 API Endpoints | 💻 Runner Languages | 📦 Route Modules |
 |:-----------:|:----------------:|:--------:|:----------------:|
-| **220+** | **25** | **5** (C, C++, Java, Python, JS) | **6** |
+| **207** | **25** | **5** (C, C++, Java, Python, JS) | **6** |
 
 </div>
 
@@ -156,7 +156,7 @@
 ## 🗺️ Roadmap
 
 ### ✅ V1 — Complete
-- [x] 220+ curated DSA, system design & algorithm problems
+- [x] 200+ curated DSA, system design & algorithm problems
 - [x] Gemini AI tutor with live code + problem context
 - [x] OAuth 2.0 — Google & GitHub
 - [x] 16-week GitHub-style activity heatmap
