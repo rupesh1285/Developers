@@ -1,5 +1,5 @@
 // Measures run latency per language and repeats key sandbox checks on a deployed API.
-//   API=https://... RUNS=20 node scripts/bench-live.mjs
+//   API=https://... RUNS=20 LANGS=java,c node scripts/bench-live.mjs
 // Uses FINALIST_TOKEN if set, otherwise signs up a throwaway account with a random
 // password that is never printed. Paced to stay inside the 20 runs/minute limit.
 import { randomBytes } from 'node:crypto';
@@ -48,6 +48,10 @@ const programs = {
     python: 'import sys\nprint(sum(map(int, sys.stdin.read().split())))',
     javascript: 'console.log(require("fs").readFileSync(0,"utf8").trim().split(/\\s+/).reduce((s,x)=>s+Number(x),0))',
 };
+// LANGS=java,c limits the benchmark to some languages
+if (process.env.LANGS) {
+    for (const l of Object.keys(programs)) if (!process.env.LANGS.split(',').includes(l)) delete programs[l];
+}
 const input = Array.from({ length: 1000 }, (_, i) => i + 1).join(' ');
 const pct = (sorted, p) => Math.round(sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)]);
 
