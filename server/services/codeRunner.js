@@ -1,4 +1,4 @@
-const { execFile } = require('child_process');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -109,9 +109,7 @@ function withLimits(cmd, args, { memoryKb, maxProcesses }) {
         `ulimit -n ${LIMITS.maxOpenFiles}`,
         memoryKb ? `ulimit -v ${memoryKb}` : null,
     ].filter(Boolean).join(' && ');
-    // setsid gives the program its own process group (pgid = its pid), so killGroup() can
-    // stop everything it forked. execFile ignores `detached`, hence the wrapper.
-    return ['bash', ['-c', `${limits} || exit 125; exec setsid "$0" "$@"`, cmd, ...args]];
+    return ['bash', ['-c', `${limits} || exit 125; exec "$0" "$@"`, cmd, ...args]];
 }
 
 function killGroup(pid) {
@@ -144,30 +142,79 @@ function sweepSandboxUser() {
     }
 }
 
-/** Runs one process and always resolves with { ok, stdout, stderr, reason }. */
+/**
+ * Runs one process and always resolves with { ok, stdout, stderr, reason }.
+ * Uses spawn with `detached` so the program leads a fresh process group (libuv calls
+ * setsid() in the child). Killing that group stops everything the program forked.
+ */
 function exec(cmd, args, { cwd, timeoutMs, input, sandboxed }) {
     return new Promise((resolve) => {
+        const posix = process.platform !== 'win32';
         const options = {
             cwd,
-            timeout: timeoutMs,
-            killSignal: 'SIGKILL',
-            maxBuffer: LIMITS.maxOutputBytes,
             env: { ...SAFE_ENV, HOME: cwd },
             windowsHide: true,
+            detached: posix,
         };
         if (sandboxed && SANDBOX_ACTIVE) {
             options.uid = SANDBOX_UID;
             options.gid = SANDBOX_GID;
         }
 
-        const child = execFile(cmd, args, options, (err, stdout, stderr) => {
-            killGroup(child.pid);
-            if (!err) return resolve({ ok: true, stdout, stderr });
-            let reason = 'error';
-            if (err.code === 'ENOENT') reason = 'missing';
-            else if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') reason = 'output';
-            else if (err.killed || err.signal === 'SIGKILL' || err.signal === 'SIGXCPU') reason = 'timeout';
-            resolve({ ok: false, stdout: stdout || '', stderr: stderr || err.message, reason });
+        const out = [];
+        const err = [];
+        let bytes = 0;
+        let reason = null; // set when we stop the program ourselves
+        let settled = false;
+        let child;
+
+        const stop = (why) => {
+            if (!reason) reason = why;
+            if (posix) killGroup(child.pid);
+            else child.kill('SIGKILL');
+        };
+        const finish = (result) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            clearTimeout(hardStop);
+            resolve(result);
+        };
+
+        try {
+            child = spawn(cmd, args, options);
+        } catch (e) {
+            return resolve({ ok: false, stdout: '', stderr: e.message, reason: e.code === 'ENOENT' ? 'missing' : 'error' });
+        }
+
+        const collect = (chunks) => (data) => {
+            bytes += data.length;
+            if (bytes > LIMITS.maxOutputBytes) return stop('output');
+            chunks.push(data);
+        };
+        child.stdout.on('data', collect(out));
+        child.stderr.on('data', collect(err));
+
+        const timer = setTimeout(() => stop('timeout'), timeoutMs);
+        // If something that escaped the group still holds the pipes open, give up on them
+        const hardStop = setTimeout(() => {
+            child.stdout.destroy();
+            child.stderr.destroy();
+            finish({ ok: false, stdout: Buffer.concat(out).toString(), stderr: Buffer.concat(err).toString(), reason: reason || 'timeout' });
+        }, timeoutMs + 3000);
+
+        child.on('error', (e) => finish({
+            ok: false, stdout: '', stderr: e.message, reason: e.code === 'ENOENT' ? 'missing' : 'error',
+        }));
+        // The main program ended: stop anything it left running so the pipes can close
+        child.on('exit', () => { if (posix) killGroup(child.pid); });
+        child.on('close', (code, signal) => {
+            const stdout = Buffer.concat(out).toString();
+            const stderr = Buffer.concat(err).toString();
+            if (reason) return finish({ ok: false, stdout, stderr, reason });
+            if (code === 0) return finish({ ok: true, stdout, stderr });
+            const killed = signal === 'SIGKILL' || signal === 'SIGXCPU';
+            finish({ ok: false, stdout, stderr: stderr || `Exited with ${signal || `code ${code}`}`, reason: killed ? 'timeout' : 'error' });
         });
 
         child.stdin.on('error', () => {}); // the program may exit before reading all input
