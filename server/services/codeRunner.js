@@ -44,6 +44,9 @@ const SANDBOX_GID = Number(process.env.SANDBOX_GID || 10001);
 const IS_ROOT = typeof process.getuid === 'function' && process.getuid() === 0;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production' && process.platform === 'linux';
 
+// User code runs as the separate sandbox user only in production, where the server is root
+const SANDBOX_ACTIVE = IS_PRODUCTION && IS_ROOT;
+
 if (IS_PRODUCTION && !IS_ROOT) {
     console.warn('[CodeRunner] Not running as root: user code cannot be moved to the sandbox user.');
 }
@@ -98,12 +101,31 @@ const normalizeLanguage = (language) => ALIASES[String(language || '').toLowerCa
 function withLimits(cmd, args, { memoryKb, maxProcesses }) {
     const limits = [
         `ulimit -t ${LIMITS.cpuSeconds}`,
-        `ulimit -u ${maxProcesses}`,
+        // RLIMIT_NPROC counts every process and thread of the *user*, not of this run, so it
+        // only makes sense for the dedicated sandbox user. Elsewhere (dev, CI) the shared
+        // user's existing processes would eat the budget and Node could not start its threads.
+        SANDBOX_ACTIVE ? `ulimit -u ${maxProcesses}` : null,
         `ulimit -f ${LIMITS.maxFileKb}`,
         `ulimit -n ${LIMITS.maxOpenFiles}`,
         memoryKb ? `ulimit -v ${memoryKb}` : null,
     ].filter(Boolean).join(' && ');
     return ['bash', ['-c', `${limits} || exit 125; exec "$0" "$@"`, cmd, ...args]];
+}
+
+function killGroup(pid) {
+    if (process.platform === 'win32' || !pid) return;
+    try { process.kill(-pid, 'SIGKILL'); } catch { /* group already gone */ }
+}
+
+// A program can escape its process group with setsid(). When no run is active, kill
+// everything the sandbox user still owns: `kill -1` run *as* that user can only reach
+// that user's processes, so the server itself is never affected.
+let activeRuns = 0;
+function sweepSandboxUser() {
+    if (!SANDBOX_ACTIVE || activeRuns > 0) return;
+    execFile('bash', ['-c', 'kill -KILL -1 2>/dev/null; true'], {
+        uid: SANDBOX_UID, gid: SANDBOX_GID, env: SAFE_ENV, timeout: 2000,
+    }, () => {});
 }
 
 /** Runs one process and always resolves with { ok, stdout, stderr, reason }. */
@@ -117,12 +139,15 @@ function exec(cmd, args, { cwd, timeoutMs, input, sandboxed }) {
             env: { ...SAFE_ENV, HOME: cwd },
             windowsHide: true,
         };
-        if (sandboxed && IS_PRODUCTION && IS_ROOT) {
+        if (sandboxed && SANDBOX_ACTIVE) {
             options.uid = SANDBOX_UID;
             options.gid = SANDBOX_GID;
         }
+        // Own process group, so a timeout can kill every process the program forked
+        if (process.platform !== 'win32') options.detached = true;
 
         const child = execFile(cmd, args, options, (err, stdout, stderr) => {
+            killGroup(child.pid);
             if (!err) return resolve({ ok: true, stdout, stderr });
             let reason = 'error';
             if (err.code === 'ENOENT') reason = 'missing';
@@ -155,7 +180,7 @@ function prepareJob(code, langKey) {
     }
     fs.writeFileSync(path.join(jobDir, fileName), code, { mode: 0o600 });
 
-    if (IS_PRODUCTION && IS_ROOT) {
+    if (SANDBOX_ACTIVE) {
         fs.chownSync(jobDir, SANDBOX_UID, SANDBOX_GID);
         fs.chownSync(path.join(jobDir, fileName), SANDBOX_UID, SANDBOX_GID);
     }
@@ -216,6 +241,7 @@ const runCode = async (language, code, input = '') => {
     }
 
     let job;
+    activeRuns++;
     try {
         job = prepareJob(code, langKey);
         let { result, stage } = await runNative(langKey, job, input);
@@ -231,8 +257,11 @@ const runCode = async (language, code, input = '') => {
         }
         return { success: false, output: result.stdout, error: describeFailure(stage, result), executionTime };
     } catch (err) {
-        return { success: false, output: '', error: 'Runner System Error: ' + err.message, executionTime: Date.now() - startTime };
+        console.error('[CodeRunner] system error:', err);
+        return { success: false, output: '', error: 'Runner system error. Please try again.', executionTime: Date.now() - startTime };
     } finally {
+        activeRuns--;
+        sweepSandboxUser();
         if (job) fs.rm(job.jobDir, { recursive: true, force: true }, () => {});
     }
 };

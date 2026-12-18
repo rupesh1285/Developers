@@ -60,3 +60,6 @@ jobs:
 
       - name: Build Runner Image
         run: docker build -t finalist-api .
+
+      - name: Sandbox Attack Tests (inside production image)
+        run: docker run --rm -e SECRET_PROBE=leak-me finalist-api node server/tests/sandbox-smoke.js
