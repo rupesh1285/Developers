@@ -5,6 +5,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     clang \
     python3 \
     openjdk-17-jdk-headless \
+    tini \
     && rm -rf /var/lib/apt/lists/*
 
 # Pre-compile <bits/stdc++.h> so C++ submissions compile faster
@@ -25,4 +26,7 @@ COPY server ./server
 ENV NODE_ENV=production
 EXPOSE 5000
 
+# tini runs as PID 1 and reaps orphaned processes. Without it, children of finished
+# submissions become zombies under Node (PID 1) and use up the sandbox process limit.
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "server/index.js"]
