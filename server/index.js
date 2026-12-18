@@ -1,5 +1,6 @@
 require("dotenv").config();
 const { dedupeProgress, migrationStatus } = require("./migrations/dedupeProgress");
+const { mergeDuplicateProblems } = require("./migrations/mergeDuplicateProblems");
 const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
@@ -195,7 +196,9 @@ async function connectDB() {
       });
       console.log("MongoDB Connected");
       if (!migrationStatus.checked) {
-        dedupeProgress().catch((e) => console.error("[migration] progress dedupe failed:", e.message));
+        dedupeProgress()
+          .then(mergeDuplicateProblems)
+          .catch((e) => console.error("[migration] failed:", e.message));
       }
     } catch (err) {
       console.error("MongoDB connection failed:", err.message);
