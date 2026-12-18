@@ -15,16 +15,22 @@
   },
   "devDependencies": {
     "jest": "^30.5.2",
+    "mongodb-memory-server": "^10.4.3",
     "supertest": "^7.3.2"
   },
   "scripts": {
-    "test": "jest --runInBand",
-    "start": "node server/index.js"
+    "test": "jest --runInBand && npm run test:db",
+    "start": "node server/index.js",
+    "test:db": "node --test \"server/tests/db/*.test.js\""
   },
   "jest": {
     "testEnvironment": "node",
     "roots": [
       "<rootDir>/server/tests"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "/server/tests/db/"
     ]
   }
 }

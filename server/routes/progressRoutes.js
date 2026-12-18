@@ -78,42 +78,41 @@ router.post("/toggle-solved/:problemId", protect, checkProblemId, problemExists,
         const { problemId } = req.params;
         const userId = req.user._id;
 
-        let progress = await Progress.findOne({ user: userId, problem: problemId });
+        // The user's current local day as a UTC range [dayStart, dayEnd)
+        const offsetMs = clientOffsetMinutes(req) * 60000;
+        const now = new Date();
+        const localMidnight = new Date(now.getTime() - offsetMs);
+        localMidnight.setUTCHours(0, 0, 0, 0);
+        const dayStart = new Date(localMidnight.getTime() + offsetMs);
+        const dayEnd = new Date(dayStart.getTime() + 86400000);
 
-        const clientOffset = clientOffsetMinutes(req);
-        
-        const getLocalDateStr = (dInput) => {
-            const d = new Date(dInput);
-            return new Date(d.getTime() - (clientOffset * 60000)).toISOString().split('T')[0];
-        };
+        const wasSolved = { $ifNull: ["$solved", false] };
+        const history = { $ifNull: ["$solveHistory", []] };
+        const isToday = (field) => ({ $and: [{ $gte: [field, dayStart] }, { $lt: [field, dayEnd] }] });
 
-        if (progress) {
-            progress.solved = !progress.solved;
-            
-            if (progress.solved) {
-                progress.solveHistory.push(new Date());
-            } else {
-                const todayStr = getLocalDateStr(new Date());
-                if (progress.solveHistory && progress.solveHistory.length > 0) {
-                    progress.solveHistory = progress.solveHistory.filter(dateObj => {
-                        return getLocalDateStr(dateObj) !== todayStr;
-                    });
-                }
-                if (progress.solvedAt && getLocalDateStr(progress.solvedAt) === todayStr) {
-                    progress.solvedAt = null;
-                }
-            }
-        } else {
-            progress = new Progress({ 
-                user: userId, 
-                problem: problemId, 
-                solved: true,
-                solveHistory: [new Date()] 
-            });
-        }
-
-        progress.markModified('solveHistory');
-        await progress.save();
+        // One atomic update (pipeline), so simultaneous clicks can't conflict or duplicate:
+        //  - solving appends now to the history
+        //  - un-solving removes today's entries (an accidental tick shouldn't count)
+        const progress = await Progress.findOneAndUpdate(
+            { user: userId, problem: problemId },
+            [{
+                $set: {
+                    solveHistory: {
+                        $cond: [
+                            wasSolved,
+                            { $filter: { input: history, cond: { $not: [isToday("$$this")] } } },
+                            { $concatArrays: [history, [now]] },
+                        ],
+                    },
+                    solvedAt: {
+                        $cond: [{ $and: [wasSolved, isToday("$solvedAt")] }, null, { $ifNull: ["$solvedAt", null] }],
+                    },
+                    starred: { $ifNull: ["$starred", false] },
+                    solved: { $not: [wasSolved] },
+                },
+            }],
+            { upsert: true, returnDocument: "after", updatePipeline: true }
+        );
         res.json(progress);
     } catch (error) {
         console.error("Progress route error:", error);
@@ -129,15 +128,12 @@ router.post("/toggle-star/:problemId", protect, checkProblemId, problemExists, a
         const { problemId } = req.params;
         const userId = req.user._id;
 
-        let progress = await Progress.findOne({ user: userId, problem: problemId });
-
-        if (progress) {
-            progress.starred = !progress.starred;
-        } else {
-            progress = new Progress({ user: userId, problem: problemId, starred: true });
-        }
-
-        await progress.save();
+        // Single atomic flip (update pipeline): a missing record starts as starred
+        const progress = await Progress.findOneAndUpdate(
+            { user: userId, problem: problemId },
+            [{ $set: { starred: { $not: [{ $ifNull: ['$starred', false] }] } } }],
+            { upsert: true, returnDocument: 'after', updatePipeline: true }
+        );
         res.json(progress);
     } catch (error) {
         console.error("Progress route error:", error);

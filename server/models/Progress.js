@@ -29,6 +29,13 @@ const progressSchema = new mongoose.Schema({
   solveHistory: [{ 
     type: Date 
   }]
-}, { timestamps: true });
+}, {
+  timestamps: true,
+  // Built by migrations/dedupeProgress.js after old duplicates are merged
+  autoIndex: false
+});
+
+// One progress record per user per problem
+progressSchema.index({ user: 1, problem: 1 }, { unique: true });
 
 module.exports = mongoose.model("Progress", progressSchema);

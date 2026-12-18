@@ -1,4 +1,5 @@
 require("dotenv").config();
+const { dedupeProgress, migrationStatus } = require("./migrations/dedupeProgress");
 const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
@@ -46,6 +47,7 @@ app.get('/api/health', (req, res) => {
     res.status(200).json({
         status: 'alive',
         mongo: mongoStates[mongoose.connection.readyState] || "unknown",
+        progressIndex: migrationStatus.uniqueIndex,
         time: new Date().toISOString()
     });
 });
@@ -192,6 +194,9 @@ async function connectDB() {
         serverSelectionTimeoutMS: 8000
       });
       console.log("MongoDB Connected");
+      if (!migrationStatus.checked) {
+        dedupeProgress().catch((e) => console.error("[migration] progress dedupe failed:", e.message));
+      }
     } catch (err) {
       console.error("MongoDB connection failed:", err.message);
     }
