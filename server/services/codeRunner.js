@@ -109,7 +109,9 @@ function withLimits(cmd, args, { memoryKb, maxProcesses }) {
         `ulimit -n ${LIMITS.maxOpenFiles}`,
         memoryKb ? `ulimit -v ${memoryKb}` : null,
     ].filter(Boolean).join(' && ');
-    return ['bash', ['-c', `${limits} || exit 125; exec "$0" "$@"`, cmd, ...args]];
+    // setsid gives the program its own process group (pgid = its pid), so killGroup() can
+    // stop everything it forked. execFile ignores `detached`, hence the wrapper.
+    return ['bash', ['-c', `${limits} || exit 125; exec setsid "$0" "$@"`, cmd, ...args]];
 }
 
 function killGroup(pid) {
@@ -117,15 +119,29 @@ function killGroup(pid) {
     try { process.kill(-pid, 'SIGKILL'); } catch { /* group already gone */ }
 }
 
-// A program can escape its process group with setsid(). When no run is active, kill
-// everything the sandbox user still owns: `kill -1` run *as* that user can only reach
-// that user's processes, so the server itself is never affected.
+// A program can escape its process group with setsid(). When no run is active, the server
+// (root) kills every process the sandbox user still owns, found by scanning /proc.
+// Repeated a few times because a fork bomb may still be forking while we kill.
 let activeRuns = 0;
+function sandboxPids() {
+    const pids = [];
+    for (const name of fs.readdirSync('/proc')) {
+        if (!/^\d+$/.test(name)) continue;
+        try {
+            if (fs.statSync(`/proc/${name}`).uid === SANDBOX_UID) pids.push(Number(name));
+        } catch { /* exited while scanning */ }
+    }
+    return pids;
+}
 function sweepSandboxUser() {
     if (!SANDBOX_ACTIVE || activeRuns > 0) return;
-    execFile('bash', ['-c', 'kill -KILL -1 2>/dev/null; true'], {
-        uid: SANDBOX_UID, gid: SANDBOX_GID, env: SAFE_ENV, timeout: 2000,
-    }, () => {});
+    for (let pass = 0; pass < 5; pass++) {
+        const pids = sandboxPids();
+        if (pids.length === 0) return;
+        for (const pid of pids) {
+            try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+        }
+    }
 }
 
 /** Runs one process and always resolves with { ok, stdout, stderr, reason }. */
@@ -143,8 +159,6 @@ function exec(cmd, args, { cwd, timeoutMs, input, sandboxed }) {
             options.uid = SANDBOX_UID;
             options.gid = SANDBOX_GID;
         }
-        // Own process group, so a timeout can kill every process the program forked
-        if (process.platform !== 'win32') options.detached = true;
 
         const child = execFile(cmd, args, options, (err, stdout, stderr) => {
             killGroup(child.pid);
