@@ -26,7 +26,8 @@ const checks = [
     ['fork bomb is capped', () => runCode('python', 'import os\nn = 0\ntry:\n    while True:\n        if os.fork() == 0:\n            import time; time.sleep(30); os._exit(0)\n        n += 1\nexcept OSError:\n    print("capped at", n)'),
         (r) => /capped at \d+/.test(r.output) && Number(r.output.match(/\d+/)[0]) < 300],
     ['infinite loop is killed', () => runCode('javascript', 'while (true) {}'),
-        (r) => !r.success && /timed out|CPU limit/.test(r.error)],
+        // Well under the 8 s fallback: proves the kill itself works
+        (r) => !r.success && /timed out|CPU limit/.test(r.error) && r.executionTime < 7000],
     ['runaway output is capped', () => runCode('python', 'while True: print("x" * 1000)'),
         (r) => !r.success && /output/.test(r.error)],
 ];

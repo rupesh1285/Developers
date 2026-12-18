@@ -12,6 +12,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN STD_PATH=$(find /usr/include -name "stdc++.h" | head -n 1) && \
     clang++ -x c++-header "$STD_PATH" -o /usr/include/stdc++.h.pch -O0
 
+# Archive javac's loaded classes (AppCDS) so Java submissions compile faster.
+# Flags must match JAVAC_FLAGS in server/services/codeRunner.js.
+RUN mkdir /tmp/warm && cd /tmp/warm && \
+    printf 'import java.util.*;\nimport java.io.*;\npublic class Warm { public static void main(String[] a) { Scanner in = new Scanner(System.in); Map<String, List<Integer>> m = new HashMap<>(); m.computeIfAbsent("a", k -> new ArrayList<>()).add(1); for (int x : m.get("a")) System.out.println(x + "!"); } }\n' > Warm.java && \
+    javac -J-Xmx256m -J-XX:+UseSerialGC -J-XX:TieredStopAtLevel=1 -J-XX:ArchiveClassesAtExit=/opt/javac.jsa -proc:none Warm.java && \
+    chmod 644 /opt/javac.jsa && rm -rf /tmp/warm
+
 # Unprivileged user that every submission runs as (see server/services/codeRunner.js).
 # The server keeps its secrets in its own environment, which this user cannot read.
 RUN groupadd --system --gid 10001 sandbox && \

@@ -55,6 +55,14 @@ if (IS_PRODUCTION && !IS_ROOT) {
 const CPP_PCH = '/usr/include/stdc++.h.pch';
 const HAS_PCH = fs.existsSync(CPP_PCH);
 
+// Class-data archive of javac itself, also built by the Dockerfile: the compiler starts from
+// preloaded classes instead of parsing them every time. Flags must match the Dockerfile.
+const JAVAC_CDS = '/opt/javac.jsa';
+const JAVAC_FLAGS = [
+    '-J-Xmx256m', '-J-XX:+UseSerialGC', '-J-XX:TieredStopAtLevel=1',
+    ...(fs.existsSync(JAVAC_CDS) ? [`-J-XX:SharedArchiveFile=${JAVAC_CDS}`] : []),
+];
+
 const LANGUAGES = {
     cpp: {
         file: 'main.cpp',
@@ -75,8 +83,8 @@ const LANGUAGES = {
     java: {
         jvm: true,
         noAddressLimit: true,
-        compile: (f) => ['javac', ['-J-Xmx256m', f]],
-        run: (_f, cls) => ['java', ['-Xmx256m', '-Xss64m', '-XX:+UseSerialGC', '-cp', '.', cls]],
+        compile: (f) => ['javac', [...JAVAC_FLAGS, '-proc:none', f]],
+        run: (_f, cls) => ['java', ['-Xmx256m', '-Xss64m', '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-cp', '.', cls]],
     },
 };
 
@@ -112,34 +120,54 @@ function withLimits(cmd, args, { memoryKb, maxProcesses }) {
     return ['bash', ['-c', `${limits} || exit 125; exec "$0" "$@"`, cmd, ...args]];
 }
 
-function killGroup(pid) {
-    if (process.platform === 'win32' || !pid) return;
-    try { process.kill(-pid, 'SIGKILL'); } catch { /* group already gone */ }
+/**
+ * Sends SIGKILL from a process running *as* the sandbox user. Some hosts (Render) drop
+ * CAP_KILL from the container, so even root may not signal another user's processes,
+ * but a user may always signal their own. `target` is "-<pgid>" or "-1" (all of them).
+ */
+function killAsSandbox(target) {
+    return new Promise((resolve) => {
+        const giveUp = setTimeout(resolve, 2000);
+        const done = () => { clearTimeout(giveUp); resolve(); };
+        const killer = spawn('bash', ['-c', 'kill -KILL -- "$1"', 'kill', target], {
+            uid: SANDBOX_UID, gid: SANDBOX_GID, env: SAFE_ENV, cwd: '/', stdio: 'ignore', detached: true,
+        });
+        killer.on('error', (e) => { console.error('[CodeRunner] kill failed:', e.message); done(); });
+        killer.on('exit', done);
+    });
 }
 
-// A program can escape its process group with setsid(). When no run is active, the server
-// (root) kills every process the sandbox user still owns, found by scanning /proc.
-// Repeated a few times because a fork bomb may still be forking while we kill.
-let activeRuns = 0;
-function sandboxPids() {
-    const pids = [];
-    for (const name of fs.readdirSync('/proc')) {
-        if (!/^\d+$/.test(name)) continue;
-        try {
-            if (fs.statSync(`/proc/${name}`).uid === SANDBOX_UID) pids.push(Number(name));
-        } catch { /* exited while scanning */ }
+function killGroup(pid) {
+    if (process.platform === 'win32' || !pid) return;
+    try {
+        process.kill(-pid, 'SIGKILL');
+    } catch (e) {
+        if (e.code === 'EPERM' && SANDBOX_ACTIVE) killAsSandbox(`-${pid}`);
+        // ESRCH: the group is already gone
     }
-    return pids;
+}
+
+// A program can escape its process group with setsid(). When no run is active, kill every
+// process the sandbox user still owns, found by scanning /proc. Repeated a few times
+// because a fork bomb may still be forking while we kill. New runs wait for the sweep.
+let activeRuns = 0;
+let sweeping = null;
+function sandboxHasProcesses() {
+    return fs.readdirSync('/proc').some((name) => {
+        if (!/^\d+$/.test(name)) return false;
+        try { return fs.statSync(`/proc/${name}`).uid === SANDBOX_UID; } catch { return false; }
+    });
 }
 function sweepSandboxUser() {
-    if (!SANDBOX_ACTIVE || activeRuns > 0) return;
-    for (let pass = 0; pass < 5; pass++) {
-        const pids = sandboxPids();
-        if (pids.length === 0) return;
-        for (const pid of pids) {
-            try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ }
+    if (!SANDBOX_ACTIVE || activeRuns > 0 || sweeping) return;
+    sweeping = (async () => {
+        for (let pass = 0; pass < 5 && sandboxHasProcesses(); pass++) {
+            await killAsSandbox('-1');
+            await new Promise((r) => setTimeout(r, 20)); // let init reap them
         }
-    }
+    })()
+        .catch((e) => console.error('[CodeRunner] sweep failed:', e))
+        .finally(() => { sweeping = null; });
 }
 
 /**
@@ -300,6 +328,8 @@ const runCode = async (language, code, input = '') => {
     if (!langKey) {
         return { success: false, output: '', error: `Language '${language}' is not supported.`, executionTime: 0 };
     }
+
+    while (sweeping) await sweeping;
 
     let job;
     activeRuns++;

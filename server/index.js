@@ -49,6 +49,7 @@ app.get('/api/health', (req, res) => {
         status: 'alive',
         mongo: mongoStates[mongoose.connection.readyState] || "unknown",
         progressIndex: migrationStatus.uniqueIndex,
+        commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7),
         time: new Date().toISOString()
     });
 });

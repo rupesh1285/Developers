@@ -62,4 +62,11 @@ jobs:
         run: docker build -t finalist-api .
 
       - name: Sandbox Attack Tests (inside production image)
-        run: docker run --rm -e SECRET_PROBE=leak-me finalist-api node server/tests/sandbox-smoke.js
+        # Second run without CAP_KILL: Render removes it, so root can't signal the sandbox user
+        run: |
+          smoke() { docker run --rm "$@" -e SECRET_PROBE=leak-me finalist-api node server/tests/sandbox-smoke.js; }
+          smoke > default.log & a=$!
+          smoke --cap-drop KILL > no-cap-kill.log & b=$!
+          status=0; wait $a || status=1; wait $b || status=1
+          tail -n +1 default.log no-cap-kill.log
+          exit $status
