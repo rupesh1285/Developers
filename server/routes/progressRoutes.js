@@ -3,6 +3,21 @@ const router = express.Router();
 const Progress = require("../models/Progress");
 const Problem = require("../models/Problem");
 const protect = require("../middleware/authMiddleware");
+const { requireObjectIdParam, clientOffsetMinutes } = require("../utils/validate");
+
+const checkProblemId = requireObjectIdParam("problemId");
+
+// Progress may only be recorded for problems that exist
+const problemExists = async (req, res, next) => {
+    try {
+        if (!(await Problem.exists({ _id: req.params.problemId }))) {
+            return res.status(404).json({ message: "Problem not found" });
+        }
+        next();
+    } catch (error) {
+        next(error);
+    }
+};
 
 /* =======================================
    GET SUMMARY (For Progress Bars)
@@ -36,7 +51,8 @@ router.get("/summary", protect, async (req, res) => {
             }
         });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error("Progress route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 
@@ -49,21 +65,22 @@ router.get("/", protect, async (req, res) => {
         const progress = await Progress.find({ user: req.user._id }).lean();
         res.json(progress);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error("Progress route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 
 /* =======================================
    TOGGLE SOLVED (Timezone Aware!)
 ======================================= */
-router.post("/toggle-solved/:problemId", protect, async (req, res) => {
+router.post("/toggle-solved/:problemId", protect, checkProblemId, problemExists, async (req, res) => {
     try {
         const { problemId } = req.params;
         const userId = req.user._id;
 
         let progress = await Progress.findOne({ user: userId, problem: problemId });
 
-        const clientOffset = req.headers['timezone-offset'] ? parseInt(req.headers['timezone-offset'], 10) : new Date().getTimezoneOffset();
+        const clientOffset = clientOffsetMinutes(req);
         
         const getLocalDateStr = (dInput) => {
             const d = new Date(dInput);
@@ -99,14 +116,15 @@ router.post("/toggle-solved/:problemId", protect, async (req, res) => {
         await progress.save();
         res.json(progress);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error("Progress route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 
 /* =======================================
    TOGGLE STARRED
 ======================================= */
-router.post("/toggle-star/:problemId", protect, async (req, res) => {
+router.post("/toggle-star/:problemId", protect, checkProblemId, problemExists, async (req, res) => {
     try {
         const { problemId } = req.params;
         const userId = req.user._id;
@@ -122,7 +140,8 @@ router.post("/toggle-star/:problemId", protect, async (req, res) => {
         await progress.save();
         res.json(progress);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error("Progress route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 
@@ -143,7 +162,7 @@ router.get("/analytics", protect, async (req, res) => {
 
         const currentlySolved = allUserProgress.filter(p => p.solved);
 
-        const clientOffset = req.headers['timezone-offset'] ? parseInt(req.headers['timezone-offset'], 10) : new Date().getTimezoneOffset();
+        const clientOffset = clientOffsetMinutes(req);
 
         const getLocalDateStr = (dateInput) => {
             const d = new Date(dateInput);
@@ -294,7 +313,8 @@ router.get("/analytics", protect, async (req, res) => {
 
     } catch (error) {
         console.error("Analytics Error:", error);
-        res.status(500).json({ error: error.message });
+        console.error("Progress route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 

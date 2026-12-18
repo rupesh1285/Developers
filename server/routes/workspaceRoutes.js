@@ -3,23 +3,24 @@ const router = express.Router();
 const Workspace = require('../models/workSpace'); 
 const auth = require('../middleware/authMiddleware'); 
 
-// 🌟 HELPER FUNCTION: Safely converts the binary User ID buffer into a readable string
-const getSafeUserId = (reqUser) => {
-    // Check if the ID is hidden in .id, ._id, or if req.user IS the id
-    const id = reqUser.id || reqUser._id || reqUser;
-    // If it's a binary Buffer, convert to hex string. Otherwise, normal toString().
-    return Buffer.isBuffer(id) ? id.toString('hex') : id.toString();
-};
+const { requireObjectIdParam } = require('../utils/validate');
+
+const MAX_CODE_CHARS = 64000;
+const MAX_CHAT_MESSAGES = 100;
+const MAX_MESSAGE_CHARS = 20000;
+const CHAT_ROLES = new Set(['user', 'bot', 'model', 'system']);
+
+const checkProblemId = requireObjectIdParam('problemId');
+const safeUserId = (req) => req.user._id;
 
 // ==========================================
 // 1. GET WORKSPACE (Loads code & chat on page load)
 // ==========================================
-router.get('/:problemId', auth, async (req, res) => {
+router.get('/:problemId', auth, checkProblemId, async (req, res) => {
     try {
-        const safeUserId = getSafeUserId(req.user);
 
         const workspace = await Workspace.findOne({
-            user: safeUserId, 
+            user: safeUserId(req), 
             problem: req.params.problemId
         });
 
@@ -37,14 +38,16 @@ router.get('/:problemId', auth, async (req, res) => {
 // ==========================================
 // 2. SAVE CODE (Triggered by our 1.5s Debounce)
 // ==========================================
-router.post('/code/:problemId', auth, async (req, res) => {
+router.post('/code/:problemId', auth, checkProblemId, async (req, res) => {
     try {
-        const safeUserId = getSafeUserId(req.user);
-        const { code } = req.body;
+        const { code } = req.body || {};
+        if (typeof code !== 'string' || code.length > MAX_CODE_CHARS) {
+            return res.status(400).json({ error: `Code must be text up to ${MAX_CODE_CHARS} characters.` });
+        }
 
         const workspace = await Workspace.findOneAndUpdate(
-            { user: safeUserId, problem: req.params.problemId },
-            { $set: { code: code } },
+            { user: safeUserId(req), problem: req.params.problemId },
+            { $set: { code } },
             { returnDocument: 'after', upsert: true } // 🌟 FIX: Updated to silence Mongoose warnings
         );
 
@@ -58,14 +61,21 @@ router.post('/code/:problemId', auth, async (req, res) => {
 // ==========================================
 // 3. SAVE CHAT (Triggered every time a message is sent)
 // ==========================================
-router.post('/chat/:problemId', auth, async (req, res) => {
+router.post('/chat/:problemId', auth, checkProblemId, async (req, res) => {
     try {
-        const safeUserId = getSafeUserId(req.user);
-        const { chat } = req.body;
+        const { chat } = req.body || {};
+        const validChat = Array.isArray(chat)
+            && chat.length <= MAX_CHAT_MESSAGES
+            && chat.every((m) => m && CHAT_ROLES.has(m.role)
+                && typeof m.content === 'string' && m.content.length <= MAX_MESSAGE_CHARS);
+        if (!validChat) {
+            return res.status(400).json({ error: 'Chat must be a list of up to 100 messages with a valid role and text.' });
+        }
+        const cleanChat = chat.map(({ role, content }) => ({ role, content }));
 
         const workspace = await Workspace.findOneAndUpdate(
-            { user: safeUserId, problem: req.params.problemId },
-            { $set: { chat: chat } },
+            { user: safeUserId(req), problem: req.params.problemId },
+            { $set: { chat: cleanChat } },
             { returnDocument: 'after', upsert: true } // 🌟 FIX: Updated to silence Mongoose warnings
         );
 

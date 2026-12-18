@@ -1,4 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
+
+// AI replies are markdown; user messages are plain text. Both are sanitized before rendering.
+const renderMessage = (msg) => {
+  const content = msg.content || '';
+  const escaped = content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const html = msg.role === 'bot' ? marked.parse(content) : escaped.replace(/\n/g, '<br/>');
+  return DOMPurify.sanitize(html);
+};
 
 export default React.memo(function AiTutor({ problem, isActive, cmInstanceRef }) {
   const [chatHistory, setChatHistory] = useState([]);
@@ -146,7 +156,7 @@ export default React.memo(function AiTutor({ problem, isActive, cmInstanceRef })
                 <div
                   className="chat-bubble"
                   dangerouslySetInnerHTML={{
-                    __html: msg.role === 'bot' && window.marked ? window.marked.parse(msg.content || '') : msg.content
+                    __html: renderMessage(msg)
                   }}
                 ></div>
               </div>

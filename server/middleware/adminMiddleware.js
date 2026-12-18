@@ -8,7 +8,9 @@ const adminMiddleware = (req, res, next) => {
         return res.status(503).json({ message: "Admin routes are disabled. Set ADMIN_EMAILS on the server." });
     }
 
-    if (!req.user?.email || !adminEmails.includes(req.user.email.toLowerCase())) {
+    // The email must be proven (via Google/GitHub sign-in); otherwise anyone could
+    // sign up with an admin's address and pass this check.
+    if (!req.user?.email || !req.user.emailVerified || !adminEmails.includes(req.user.email.toLowerCase())) {
         return res.status(403).json({ message: "Admin access required" });
     }
 

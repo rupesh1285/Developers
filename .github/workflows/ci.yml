@@ -19,7 +19,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '22'
           
       - name: Install Frontend Dependencies
         working-directory: ./finalist-client
@@ -34,26 +34,29 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-        
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24'
-          
+          node-version: '22'
+
       - name: Install Backend Dependencies
-        working-directory: ./server
-        run: npm install
+        run: npm ci
 
-      - name: Create Dummy .env File
-        working-directory: ./server
-        run: |
-          echo "GOOGLE_CLIENT_ID=dummy_google_id" >> .env
-          echo "GOOGLE_CLIENT_SECRET=dummy_google_secret" >> .env
-          echo "GITHUB_CLIENT_ID=dummy_github_id" >> .env
-          echo "GITHUB_CLIENT_SECRET=dummy_github_secret" >> .env
-          echo "JWT_SECRET=dummy_jwt_secret" >> .env
-          echo "MONGO_URI=mongodb://localhost:27017/dummy_db" >> .env
+      - name: Check Backend Syntax
+        run: for f in server/*.js server/*/*.js; do node --check "$f"; done
 
-      - name: Test Backend Syntax
-        working-directory: ./server
-        run: node -e "require('./index.js'); setTimeout(() => process.exit(0), 3000);"
+      - name: Boot Smoke Test
+        env:
+          JWT_SECRET: dummy_jwt_secret
+          GOOGLE_CLIENT_ID: dummy_google_id
+          GOOGLE_CLIENT_SECRET: dummy_google_secret
+          GITHUB_CLIENT_ID: dummy_github_id
+          GITHUB_CLIENT_SECRET: dummy_github_secret
+        run: node -e "require('./server/index.js'); setTimeout(() => process.exit(0), 3000);"
+
+      - name: Run Tests
+        run: npm test
+
+      - name: Build Runner Image
+        run: docker build -t finalist-api .

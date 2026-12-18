@@ -9,8 +9,9 @@ import ProblemWorkspace from './pages/ProblemWorkspace';
 // 🌟 THE UPGRADED BOUNCER (Protects Dashboard & Kicks to Landing)
 const RequireAuth = ({ children }) => {
   // 1. Check if there is a brand new token waiting in the URL from Google/GitHub
-  const urlParams = new URLSearchParams(window.location.search);
-  const urlToken = urlParams.get('token');
+  // The server puts it in the URL fragment (#token=...); older links used ?token=...
+  const hashParams = new URLSearchParams(window.location.hash.slice(1));
+  const urlToken = hashParams.get('token') || new URLSearchParams(window.location.search).get('token');
   
   if (urlToken) {
     // Save it to memory immediately

@@ -16,7 +16,17 @@ router.post('/ask', auth, async (req, res) => {
         return res.status(503).json({ error: "AI tutor is not configured on the server (missing GEMINI_API_KEY)." });
     }
 
-    const { message, code, problemTitle, chatHistory } = req.body;
+    const { message, code, problemTitle, chatHistory } = req.body || {};
+    if (typeof message !== "string" || !message.trim() || message.length > 4000) {
+        return res.status(400).json({ error: "Please send a question of up to 4,000 characters." });
+    }
+    if ((code && String(code).length > 64000) || (problemTitle && String(problemTitle).length > 200)) {
+        return res.status(413).json({ error: "The code or problem title is too long for the AI tutor." });
+    }
+    // Keep only the most recent turns, and only well-formed ones, to bound cost
+    const recentHistory = (Array.isArray(chatHistory) ? chatHistory : [])
+        .filter((msg) => msg && typeof msg.content === "string")
+        .slice(-20);
 
     for (const modelName of MODEL_FALLBACKS) {
         try {
@@ -35,7 +45,7 @@ router.post('/ask', auth, async (req, res) => {
             });
             
             // 🔄 FORMAT HISTORY: Map your frontend history format to Gemini's required format
-            const formattedHistory = (chatHistory || []).map(msg => ({
+            const formattedHistory = recentHistory.map(msg => ({
                 role: msg.role === 'bot' ? 'model' : 'user',
                 parts: [{ text: msg.content }]
             }));

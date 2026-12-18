@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import CodeEditor from '../components/CodeEditor';
 import AiTutor from '../components/AiTutor';
+import DOMPurify from 'dompurify';
 import { fetchAnalytics } from '../utils/analytics';
 import '../dashboard.css';
 
@@ -569,7 +570,7 @@ export default function ProblemWorkspace() {
                   {activeTab === 'desc' ? (
                     <div>
                       <p style={{ color: '#c9d1d9', lineHeight: '1.8', fontSize: '14px', margin: '0 0 24px' }}
-                         dangerouslySetInnerHTML={{ __html: (problem.description || 'Loading description...').replace(/\n/g, '<br/>') }}
+                         dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize((problem.description || 'Loading description...').replace(/\n/g, '<br/>')) }}
                       />
 
                       {problem.examples && problem.examples.length > 0 && (

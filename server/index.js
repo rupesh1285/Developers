@@ -8,6 +8,8 @@ const GitHubStrategy = require("passport-github2").Strategy;
 const jwt = require("jsonwebtoken");
 const bcrypt = require("bcrypt");
 const cors = require("cors"); // 🌟 ADDED: CORS for security
+const helmet = require("helmet");
+const { rateLimit } = require("express-rate-limit");
 
 const progressRoutes = require("./routes/progressRoutes");
 const problemRoutes = require("./routes/problemRoutes");
@@ -60,40 +62,72 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json());
+app.use(helmet());
+app.use(express.json({ limit: "200kb" }));
+
+// Rate limits: the code runner and the AI tutor are expensive, and login/signup
+// must not be brute-forceable. Limits are per client IP (trust proxy is set above).
+const limiter = (windowMinutes, limit, message) => rateLimit({
+  windowMs: windowMinutes * 60 * 1000,
+  limit,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { success: false, error: message, message },
+});
+// Baseline for every API route, so no endpoint can be hammered without limit
+app.use("/api", limiter(1, 300, "Too many requests. Please slow down."));
+app.use("/api/run", limiter(1, 20, "Too many code runs. Please wait a minute and try again."));
+app.use("/api/ai", limiter(1, 10, "Too many AI tutor requests. Please wait a minute and try again."));
+app.use(["/api/auth/login", "/api/auth/signup"], limiter(15, 20, "Too many attempts. Please try again in 15 minutes."));
 
 app.use('/api/workspace', require('./routes/workspaceRoutes'));
-app.use('/api/ai', require('./routes/aiRoutes')); 
+app.use('/api/ai', require('./routes/aiRoutes'));
 
 // ==========================================
-// 🚀 GOOGLE OAUTH CONFIGURATION
+// 🚀 OAUTH (Google + GitHub)
 // ==========================================
+// Accounts are matched by email only when the provider says that email is verified.
+// If a password account with that email was never verified (anyone can sign up with any
+// email), the verified OAuth owner takes it over and the unproven password is replaced,
+// which blocks "pre-hijacking" an account before its real owner arrives.
+async function findOrCreateOAuthUser({ email, name, avatar }) {
+  let user = await User.findOne({ email });
+  if (!user) {
+    return User.create({ name, email, password: await hashOAuthPassword(), avatar, emailVerified: true });
+  }
+  let changed = false;
+  if (!user.emailVerified) {
+    user.emailVerified = true;
+    user.password = await hashOAuthPassword();
+    changed = true;
+  }
+  if (avatar && user.avatar !== avatar) {
+    user.avatar = avatar;
+    changed = true;
+  }
+  if (changed) await user.save();
+  return user;
+}
+
+const firstPhoto = (profile) => (profile.photos && profile.photos.length > 0 ? profile.photos[0].value : "");
+
 passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    callbackURL: `${BACKEND_URL}/api/auth/google/callback` // 🌟 FIX: Dynamic Backend URL
+    callbackURL: `${BACKEND_URL}/api/auth/google/callback`
   },
   async (accessToken, refreshToken, profile, done) => {
     try {
-      const email = profile.emails && profile.emails[0] && profile.emails[0].value;
-      if (!email) {
-        return done(new Error("Google did not return an email"), null);
+      const primary = profile.emails && profile.emails[0];
+      if (!primary || !primary.value || primary.verified === false) {
+        return done(new Error("Google did not return a verified email"), null);
       }
-
-      let user = await User.findOne({ email });
-      const avatarUrl = profile.photos && profile.photos.length > 0 ? profile.photos[0].value : "";
-
-      if (!user) {
-        user = await User.create({
-          name: profile.displayName || email.split("@")[0],
-          email,
-          password: await hashOAuthPassword(),
-          avatar: avatarUrl 
-        });
-      } else if (avatarUrl && user.avatar !== avatarUrl) {
-        user.avatar = avatarUrl;
-        await user.save();
-      }
+      const email = primary.value.toLowerCase();
+      const user = await findOrCreateOAuthUser({
+        email,
+        name: profile.displayName || email.split("@")[0],
+        avatar: firstPhoto(profile),
+      });
       return done(null, user);
     } catch (error) {
       console.error("Google verify callback failed:", error);
@@ -102,38 +136,28 @@ passport.use(new GoogleStrategy({
   }
 ));
 
-// ==========================================
-// 🚀 GITHUB OAUTH CONFIGURATION
-// ==========================================
 passport.use(new GitHubStrategy({
     clientID: process.env.GITHUB_CLIENT_ID,
     clientSecret: process.env.GITHUB_CLIENT_SECRET,
-    callbackURL: `${BACKEND_URL}/api/auth/github/callback` // 🌟 FIX: Dynamic Backend URL
+    callbackURL: `${BACKEND_URL}/api/auth/github/callback`,
+    allRawEmails: true // gives each email's `primary` and `verified` flags
   },
   async (accessToken, refreshToken, profile, done) => {
     try {
-      const email = (profile.emails && profile.emails.length > 0) 
-        ? profile.emails[0].value 
-        : `${profile.username}@github-placeholder.com`;
-
-      let user = await User.findOne({ email: email });
-      const avatarUrl = profile.photos && profile.photos.length > 0 ? profile.photos[0].value : "";
-      
-      if (!user) {
-        user = await User.create({
-          name: profile.displayName || profile.username || email.split("@")[0], 
-          email: email,
-          password: await hashOAuthPassword(),
-          avatar: avatarUrl 
-        });
-      } else {
-        if (avatarUrl && user.avatar !== avatarUrl) {
-            user.avatar = avatarUrl;
-            await user.save();
-        }
-      }
+      const emails = profile.emails || [];
+      const verified = emails.find((e) => e.primary && e.verified) || emails.find((e) => e.verified);
+      // No verified email: use a per-account placeholder that can never match someone else
+      const email = verified
+        ? verified.value.toLowerCase()
+        : `${profile.id}+${profile.username}@users.noreply.github.com`;
+      const user = await findOrCreateOAuthUser({
+        email,
+        name: profile.displayName || profile.username || email.split("@")[0],
+        avatar: firstPhoto(profile),
+      });
       return done(null, user);
     } catch (error) {
+      console.error("GitHub verify callback failed:", error);
       return done(error, null);
     }
   }
@@ -184,7 +208,8 @@ mongoose.connection.on("error", (err) => {
   console.error("MongoDB error:", err.message);
 });
 
-connectDB();
+// Only connect and listen when started directly (tests import the app without side effects)
+if (require.main === module) connectDB();
 
 app.get("/api/protected", protect, (req, res) => {
   res.json({
@@ -193,18 +218,36 @@ app.get("/api/protected", protect, (req, res) => {
   });
 });
 
-// Never show Express's blank "Internal Server Error" page for OAuth
+// Unknown API routes get JSON, not Express's HTML page
+app.use("/api", (req, res) => {
+  res.status(404).json({ message: "Route not found" });
+});
+
+// Central error handler: never send stack traces or internal messages to clients
 app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+
+  // Client mistakes raised by body-parser (bad JSON, payload too large, ...)
+  const status = err.status || err.statusCode;
+  if (status >= 400 && status < 500) {
+    const message = err.type === "entity.too.large" ? "Request body is too large." : "Malformed request.";
+    return res.status(status).json({ message });
+  }
+
   console.error("Unhandled error:", err);
-  if (req.path && req.path.startsWith("/api/auth/")) {
+  // OAuth callbacks are browser navigations: send the user back to sign-in, not a JSON page
+  if (req.method === "GET" && /^\/api\/auth\/(google|github)/.test(req.path)) {
     return res.redirect(`${FRONTEND_URL}/signin?error=server_error`);
   }
-  if (res.headersSent) return next(err);
-  res.status(500).json({ message: err.message || "Internal server error" });
+  res.status(500).json({ message: "Internal server error" });
 });
 
 // 🌟 FIX: Dynamic Port allocation for Render
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+  });
+}
+
+module.exports = app;

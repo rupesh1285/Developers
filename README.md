@@ -47,9 +47,9 @@
 
 <div align="center">
 
-| 📚 Problems | 🔌 API Endpoints | 👥 Users | 📦 Route Modules |
+| 📚 Problems | 🔌 API Endpoints | 💻 Runner Languages | 📦 Route Modules |
 |:-----------:|:----------------:|:--------:|:----------------:|
-| **220+** | **25+** | **20+** | **6** |
+| **220+** | **25** | **5** (C, C++, Java, Python, JS) | **6** |
 
 </div>
 
@@ -60,9 +60,9 @@
 **Frontend**
 
 ![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)
-![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
-![Framer Motion](https://img.shields.io/badge/Framer_Motion-black?style=for-the-badge&logo=framer&logoColor=blue)
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
 
 **Backend**
 
@@ -166,7 +166,8 @@
 - [x] Lighthouse 95 · SEO 100 · Accessibility 100 · Sub-1s FCP
 
 ### 🚀 V2 — In Progress (Started May 2026)
-- [ ] Code runner supporting 5+ languages
+- [x] Sandboxed code runner for C, C++, Java, Python and JavaScript (unprivileged user, CPU/memory/process limits, stdin support)
+- [x] Rate limiting, Helmet headers and sanitized AI tutor output
 - [ ] Achievement system (XP, levels, badges)
 - [ ] Streak milestone rewards
 - [ ] Problem count achievements
@@ -183,11 +184,11 @@
 git clone https://github.com/rupesh1285/Developers.git
 cd Developers
 
-# 2. Install — Frontend
-cd client && npm install
+# 2. Install — Backend (dependencies live in the root package.json)
+npm install
 
-# 3. Install — Backend
-cd ../server && npm install
+# 3. Install — Frontend
+cd finalist-client && npm install
 ```
 
 Create `/server/.env`:
@@ -205,10 +206,10 @@ GEMINI_API_KEY=your_gemini_api_key
 ```bash
 # 4. Run
 # Terminal 1 — Backend
-cd server && npm run dev
+node server/index.js
 
 # Terminal 2 — Frontend
-cd client && npm run dev
+cd finalist-client && npm run dev
 ```
 
 > Frontend → `http://localhost:5173` · Backend → `http://localhost:5000`

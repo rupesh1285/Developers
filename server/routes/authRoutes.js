@@ -6,6 +6,7 @@ const User = require("../models/User");
 const protect = require("../middleware/authMiddleware"); // 👈 The Bouncer
 
 const router = express.Router();
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
 
 function redirectWithToken(res, user) {
@@ -14,8 +15,9 @@ function redirectWithToken(res, user) {
             console.error("JWT_SECRET is missing");
             return res.redirect(`${FRONTEND_URL}/signin?error=server_error`);
         }
-        const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: "30d" });
-        return res.redirect(`${FRONTEND_URL}/problems?token=${token}`);
+        const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: "7d" });
+        // Token goes in the URL fragment, which browsers never send to servers or in Referer headers
+        return res.redirect(`${FRONTEND_URL}/problems#token=${encodeURIComponent(token)}`);
     } catch (error) {
         console.error("OAuth JWT sign failed:", error);
         return res.redirect(`${FRONTEND_URL}/signin?error=server_error`);
@@ -25,7 +27,17 @@ function redirectWithToken(res, user) {
 // ================= SIGNUP (Manual) =================
 router.post("/signup", async (req, res) => {
     try {
-        const { name, email, password, avatar } = req.body;
+        const { name, email, password, avatar } = req.body || {};
+
+        if (typeof name !== "string" || !name.trim() || name.length > 80) {
+            return res.status(400).json({ message: "Please enter your name (up to 80 characters)." });
+        }
+        if (typeof email !== "string" || !EMAIL_PATTERN.test(email) || email.length > 254) {
+            return res.status(400).json({ message: "Please enter a valid email address." });
+        }
+        if (typeof password !== "string" || password.length < 8 || password.length > 128) {
+            return res.status(400).json({ message: "Password must be 8 to 128 characters long." });
+        }
 
         const existingUser = await User.findOne({ email });
         if (existingUser) {
@@ -46,7 +58,7 @@ router.post("/signup", async (req, res) => {
         const token = jwt.sign(
             { id: newUser._id },
             process.env.JWT_SECRET, 
-            { expiresIn: "30d" } 
+            { expiresIn: "7d" } 
         );
 
         res.status(201).json({
@@ -62,27 +74,22 @@ router.post("/signup", async (req, res) => {
 // ================= LOGIN (Manual) =================
 router.post("/login", async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { email, password } = req.body || {};
+        if (typeof email !== "string" || typeof password !== "string") {
+            return res.status(400).json({ message: "Email and password are required." });
+        }
 
+        // One generic message for every failure, so the response never reveals whether an account exists
         const user = await User.findOne({ email });
-        if (!user) {
-            return res.status(400).json({ message: "User not found" });
-        }
-
-        // If user signed up with Google/GitHub, they might not have a password
-        if (!user.password) {
-            return res.status(400).json({ message: "Please log in using Google or GitHub." });
-        }
-
-        const isMatch = await bcrypt.compare(password, user.password);
+        const isMatch = user && user.password ? await bcrypt.compare(password, user.password) : false;
         if (!isMatch) {
-            return res.status(400).json({ message: "Invalid credentials" });
+            return res.status(400).json({ message: "Invalid email or password. If you signed up with Google or GitHub, use that button." });
         }
 
         const token = jwt.sign(
             { id: user._id },
             process.env.JWT_SECRET, 
-            { expiresIn: "30d" }
+            { expiresIn: "7d" }
         );
 
         res.json({
@@ -148,7 +155,11 @@ router.put("/notes", protect, async (req, res) => {
         const user = await User.findById(req.user._id);
         if (!user) return res.status(404).json({ message: "User not found" });
 
-        user.notes = req.body.notes;
+        const notes = (req.body || {}).notes;
+        if (typeof notes !== "string" || notes.length > 50000) {
+            return res.status(400).json({ message: "Notes must be text up to 50,000 characters." });
+        }
+        user.notes = notes;
         await user.save();
         
         res.json({ message: "Notes saved to cloud" });

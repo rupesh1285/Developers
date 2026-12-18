@@ -2,6 +2,7 @@ const express = require("express");
 const Problem = require("../models/Problem");
 const protect = require("../middleware/authMiddleware");
 const admin = require("../middleware/adminMiddleware");
+const { requireObjectIdParam } = require("../utils/validate");
 
 const router = express.Router();
 
@@ -39,7 +40,8 @@ router.get("/", async (req, res) => {
 
         res.json(problems);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error("Problem route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 
@@ -56,8 +58,9 @@ router.get("/:id", async (req, res) => {
             problem = await Problem.findById(idParam);
         } else {
             // It's a slug! (e.g. "two-sum" -> "Two Sum")
-            // We escape any special chars just in case, but usually it's just words
-            const regexTitle = idParam.replace(/-/g, '\\s*');
+            // Escape regex special characters in each word so the slug cannot inject a pattern
+            const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regexTitle = idParam.slice(0, 120).split('-').map(escapeRegex).join('\\s*');
             problem = await Problem.findOne({ title: { $regex: new RegExp(`^${regexTitle}$`, 'i') } });
         }
 
@@ -67,7 +70,8 @@ router.get("/:id", async (req, res) => {
 
         res.json(problem);
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error("Problem route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 
@@ -93,7 +97,8 @@ router.post("/", protect, admin, async (req, res) => {
 
     } catch (error) {
         console.error("Error adding problem:", error);
-        res.status(500).json({ error: error.message });
+        console.error("Problem route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 
@@ -130,19 +135,19 @@ router.post("/bulk", protect, admin, async (req, res) => {
 
     } catch (error) {
         console.error("Bulk Injection Error:", error);
-        res.status(400).json({ error: "Bulk insertion failed due to validation errors.", details: error.message });
+        res.status(400).json({ error: "Bulk insertion failed due to validation errors." });
     }
 });
 
 /* ==========================================================
    UPDATE PROBLEM (Protected)
 ========================================================== */
-router.put("/:id", protect, admin, async (req, res) => {
+router.put("/:id", protect, admin, requireObjectIdParam("id"), async (req, res) => {
     try {
         const updatedProblem = await Problem.findByIdAndUpdate(
             req.params.id,
-            req.body,
-            { new: true }
+            { ...req.body, _id: undefined, problemNumber: undefined },
+            { new: true, runValidators: true }
         );
 
         if (!updatedProblem) {
@@ -153,14 +158,15 @@ router.put("/:id", protect, admin, async (req, res) => {
         res.json(updatedProblem);
 
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error("Problem route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 
 /* ==========================================================
    DELETE PROBLEM (Protected)
 ========================================================== */
-router.delete("/:id", protect, admin, async (req, res) => {
+router.delete("/:id", protect, admin, requireObjectIdParam("id"), async (req, res) => {
     try {
         const problem = await Problem.findByIdAndDelete(req.params.id);
 
@@ -172,7 +178,8 @@ router.delete("/:id", protect, admin, async (req, res) => {
         res.json({ message: "Problem deleted successfully" });
 
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        console.error("Problem route error:", error);
+        res.status(500).json({ error: "Server error" });
     }
 });
 

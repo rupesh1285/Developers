@@ -1,248 +1,240 @@
 const { execFile } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 
-// The base directory where we will store temporary files
-const tempDir = path.join(__dirname, '..', 'temp');
+/**
+ * Code runner for C, C++, Java, Python and JavaScript.
+ *
+ * Production (Render, inside the project Dockerfile):
+ *   - user code runs as an unprivileged `sandbox` user, never as the server user
+ *   - the child gets a minimal environment, so server secrets are not visible
+ *   - ulimit caps CPU time, memory, processes, file size and open files
+ *   - wall-clock timeouts kill the process, output is capped, stdin is supported
+ *
+ * Local development: runs with host tools if present, otherwise in a locked-down
+ * Docker container (no network, memory/CPU/process limits).
+ */
 
-// Ensure the temp directory exists
-if (!fs.existsSync(tempDir)) {
-    fs.mkdirSync(tempDir, { recursive: true });
+const JOBS_DIR = path.join(os.tmpdir(), 'finalist-jobs');
+fs.mkdirSync(JOBS_DIR, { recursive: true });
+
+const LIMITS = {
+    compileTimeoutMs: 15000,
+    runTimeoutMs: 5000,
+    cpuSeconds: 5,
+    memoryKb: 512 * 1024,        // address-space cap for native/Python/Node code
+    compileMemoryKb: 1536 * 1024,
+    maxProcesses: 64,
+    jvmMaxProcesses: 256,        // the JVM needs many threads, and threads count as processes
+    maxFileKb: 10 * 1024,
+    maxOpenFiles: 64,
+    maxOutputBytes: 256 * 1024,
+};
+
+// Minimal environment for user code: no server secrets. On Windows (local dev only)
+// the host PATH and SystemRoot are needed for tools to start.
+const SAFE_ENV = process.platform === 'win32'
+    ? { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, LANG: 'C.UTF-8' }
+    : { PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', LANG: 'C.UTF-8' };
+
+const SANDBOX_UID = Number(process.env.SANDBOX_UID || 10001);
+const SANDBOX_GID = Number(process.env.SANDBOX_GID || 10001);
+const IS_ROOT = typeof process.getuid === 'function' && process.getuid() === 0;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production' && process.platform === 'linux';
+
+if (IS_PRODUCTION && !IS_ROOT) {
+    console.warn('[CodeRunner] Not running as root: user code cannot be moved to the sandbox user.');
 }
 
+// Precompiled <bits/stdc++.h> header built by the Dockerfile; makes C++ compiles much faster.
+const CPP_PCH = '/usr/include/stdc++.h.pch';
+const HAS_PCH = fs.existsSync(CPP_PCH);
+
+const LANGUAGES = {
+    cpp: {
+        file: 'main.cpp',
+        compile: (f, docker) => docker
+            ? ['g++', ['-O0', f, '-o', 'main']]
+            : ['clang++', [...(HAS_PCH ? ['-include-pch', CPP_PCH] : []), '-O0', f, '-o', 'main']],
+        run: () => ['./main', []],
+    },
+    c: {
+        file: 'main.c',
+        compile: (f, docker) => [docker ? 'gcc' : 'clang', ['-O0', f, '-o', 'main']],
+        run: () => ['./main', []],
+    },
+    python: { file: 'main.py', run: (f) => [process.platform === 'win32' ? 'python' : 'python3', [f]] },
+    // V8 and the JVM reserve large virtual address ranges up front, so `ulimit -v` would stop them
+    // from starting; their heaps are capped with runtime flags instead.
+    javascript: { file: 'main.js', noAddressLimit: true, run: (f) => ['node', ['--max-old-space-size=256', f]] },
+    java: {
+        jvm: true,
+        noAddressLimit: true,
+        compile: (f) => ['javac', ['-J-Xmx256m', f]],
+        run: (_f, cls) => ['java', ['-Xmx256m', '-Xss64m', '-XX:+UseSerialGC', '-cp', '.', cls]],
+    },
+};
+
+const ALIASES = {
+    'text/x-c++src': 'cpp', 'cpp': 'cpp', 'c++': 'cpp',
+    'text/x-csrc': 'c', 'c': 'c',
+    'python': 'python',
+    'javascript': 'javascript',
+    'text/x-java': 'java', 'java': 'java',
+};
+
+const DOCKER_IMAGES = {
+    cpp: 'gcc:13', c: 'gcc:13', python: 'python:3.12-slim', javascript: 'node:20-slim', java: 'eclipse-temurin:17-jdk',
+};
+
+const normalizeLanguage = (language) => ALIASES[String(language || '').toLowerCase()] || null;
+
 /**
- * 🌍 OMNI-RUNNER: Executes code for C, C++, Python, Java, and JavaScript.
+ * Wraps a command in `bash -c 'ulimit ...; exec cmd args'` so limits apply to it and its children.
+ * bash, not sh: on Debian `sh` is dash, which has no `ulimit -u` and aborts on it.
  */
-const runCode = (language, code, input = "") => {
+function withLimits(cmd, args, { memoryKb, maxProcesses }) {
+    const limits = [
+        `ulimit -t ${LIMITS.cpuSeconds}`,
+        `ulimit -u ${maxProcesses}`,
+        `ulimit -f ${LIMITS.maxFileKb}`,
+        `ulimit -n ${LIMITS.maxOpenFiles}`,
+        memoryKb ? `ulimit -v ${memoryKb}` : null,
+    ].filter(Boolean).join(' && ');
+    return ['bash', ['-c', `${limits} || exit 125; exec "$0" "$@"`, cmd, ...args]];
+}
+
+/** Runs one process and always resolves with { ok, stdout, stderr, reason }. */
+function exec(cmd, args, { cwd, timeoutMs, input, sandboxed }) {
     return new Promise((resolve) => {
-        const startTime = Date.now();
-        const jobId = crypto.randomUUID();
-        const jobDir = path.join(tempDir, jobId);
-        
-        // Map CoderMirror language modes to filenames and commands
-        const config = {
-            "text/x-c++src": { ext: "cpp", compiler: "clang++", runner: "./main", args: ["-O0", "-fno-stack-protector"] },
-            "cpp": { ext: "cpp", compiler: "clang++", runner: "./main", args: ["-O0", "-fno-stack-protector"] },
-            "c++": { ext: "cpp", compiler: "clang++", runner: "./main", args: ["-O0", "-fno-stack-protector"] },
-            "text/x-csrc": { ext: "c", compiler: "clang", runner: "./main", args: ["-O0"] },
-            "c": { ext: "c", compiler: "clang", runner: "./main", args: ["-O0"] },
-            "python": { ext: "py", runner: "python3", args: [] },
-            "javascript": { ext: "js", runner: "node", args: [] },
-            "text/x-java": { ext: "java", compiler: "javac", runner: "java", className: "Solution", args: [] },
-            "java": { ext: "java", compiler: "javac", runner: "java", className: "Solution", args: [] }
+        const options = {
+            cwd,
+            timeout: timeoutMs,
+            killSignal: 'SIGKILL',
+            maxBuffer: LIMITS.maxOutputBytes,
+            env: { ...SAFE_ENV, HOME: cwd },
+            windowsHide: true,
         };
-
-        const lang = config[language] || config["javascript"];
-        const isJava = language === "text/x-java" || language === "java";
-        
-        // ☕ JAVA SPECIAL HANDLING: Extract class name from code
-        let javaClassName = "Solution";
-        if (isJava) {
-            const match = code.match(/public\s+class\s+(\w+)/);
-            if (match) javaClassName = match[1];
+        if (sandboxed && IS_PRODUCTION && IS_ROOT) {
+            options.uid = SANDBOX_UID;
+            options.gid = SANDBOX_GID;
         }
 
-        const fileName = isJava ? `${javaClassName}.java` : (lang.className ? `${lang.className}.${lang.ext}` : `main.${lang.ext}`);
-        const className = isJava ? javaClassName : lang.className;
-        const codeFilePath = path.join(jobDir, fileName);
+        const child = execFile(cmd, args, options, (err, stdout, stderr) => {
+            if (!err) return resolve({ ok: true, stdout, stderr });
+            let reason = 'error';
+            if (err.code === 'ENOENT') reason = 'missing';
+            else if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') reason = 'output';
+            else if (err.killed || err.signal === 'SIGKILL' || err.signal === 'SIGXCPU') reason = 'timeout';
+            resolve({ ok: false, stdout: stdout || '', stderr: stderr || err.message, reason });
+        });
 
-        try {
-            if (!fs.existsSync(jobDir)) fs.mkdirSync(jobDir, { recursive: true });
-            fs.writeFileSync(codeFilePath, code);
-
-            // Use native compilers only inside the Docker image; otherwise fall back to host/docker path
-            const isProduction = process.env.NODE_ENV === 'production' && fs.existsSync('/usr/include/stdc++.h.pch');
-
-            if (isProduction) {
-                // 🚀 PRODUCTION MODE: Optimized for Render (Direct in container)
-                const codeHash = crypto.createHash('sha256').update(code).digest('hex');
-                const binPath = path.join(tempDir, `bin_${codeHash}`);
-
-                // ⚡ CACHE CHECK (Compiled languages only - Skip Java due to multi-file nature)
-                if (lang.compiler && !isJava && fs.existsSync(binPath)) {
-                    console.log(`[CodeRunner] Cache Hit: ${codeHash}`);
-                    const runArgs = isJava ? ["-cp", tempDir, className] : [];
-                    const runCmd = isJava ? "java" : binPath;
-                    
-                    return execFile(runCmd, runArgs, { timeout: 10000 }, (rErr, rOut, rErrOut) => {
-                        const totalTime = Date.now() - startTime;
-                        cleanup(jobDir);
-                        if (rErr) return resolve({ success: false, output: rOut, error: "Runtime Error:\n" + (rErrOut || rErr.message), executionTime: totalTime });
-                        resolve({ success: true, output: rOut, error: null, executionTime: totalTime });
-                    });
-                }
-
-                // EXECUTION LOGIC
-                if (lang.compiler) {
-                    // COMPILED LANGUAGES (C, C++, Java)
-                    let compileArgs = [fileName, "-o", binPath, ...lang.args];
-                    if (language === "text/x-c++src") {
-                        // Use the stable Pre-compiled Header path
-                        compileArgs.unshift("-include-pch", "/usr/include/stdc++.h.pch");
-                    }
-                    if (language === "text/x-java" || language === "java") {
-                        compileArgs = [fileName]; // javac only needs the filename
-                    }
-
-                    execFile(lang.compiler, compileArgs, { cwd: jobDir, timeout: 15000 }, (cErr, cOut, cErrOut) => {
-                        if (cErr && cErr.code === 'ENOENT') {
-                            cleanup(jobDir);
-                            return resolve({
-                                success: false,
-                                output: cOut,
-                                error: "Code runner compilers are not installed on this server. Deploy with the project Dockerfile on Render.",
-                                executionTime: Date.now() - startTime
-                            });
-                        }
-                        if (cErr) {
-                            cleanup(jobDir);
-                            return resolve({ success: false, output: cOut, error: "Compilation Error:\n" + (cErrOut || cErr.message), executionTime: Date.now() - startTime });
-                        }
-                        
-                        const runCmd = language === "text/x-java" || language === "java" ? "java" : binPath;
-                        const runArgs = language === "text/x-java" || language === "java" ? ["-cp", jobDir, className] : [];
-
-                        execFile(runCmd, runArgs, { cwd: jobDir, timeout: 10000 }, (rErr, rOut, rErrOut) => {
-                            const totalTime = Date.now() - startTime;
-                            cleanup(jobDir);
-                            if (rErr) return resolve({ success: false, output: rOut, error: "Runtime Error:\n" + (rErrOut || rErr.message), executionTime: totalTime });
-                            resolve({ success: true, output: rOut, error: null, executionTime: totalTime });
-                        });
-                    });
-                } else {
-                    // INTERPRETED LANGUAGES (Python, JS)
-                    execFile(lang.runner, [fileName], { cwd: jobDir, timeout: 10000 }, (rErr, rOut, rErrOut) => {
-                        if (rErr && rErr.code === 'ENOENT') {
-                            cleanup(jobDir);
-                            return resolve({
-                                success: false,
-                                output: rOut,
-                                error: `${lang.runner} is not installed on this server. Deploy with the project Dockerfile on Render.`,
-                                executionTime: Date.now() - startTime
-                            });
-                        }
-                        const totalTime = Date.now() - startTime;
-                        cleanup(jobDir);
-                        if (rErr) return resolve({ success: false, output: rOut, error: "Runtime Error:\n" + (rErrOut || rErr.message), executionTime: totalTime });
-                        resolve({ success: true, output: rOut, error: null, executionTime: totalTime });
-                    });
-                }
-            } else {
-                // 🏠 LOCAL MODE: Smart Fallback (Host -> Docker)
-                const runLocal = (cmd, args, fallback) => {
-                    execFile(cmd, args, { cwd: jobDir, timeout: 10000 }, (err, stdout, stderr) => {
-                        if (err && err.code === 'ENOENT') {
-                            console.log(`[CodeRunner] ${cmd} not found on host, falling back to Docker...`);
-                            return fallback();
-                        }
-                        const totalTime = Date.now() - startTime;
-                        cleanup(jobDir);
-                        if (err) return resolve({ success: false, output: stdout, error: "Runtime Error:\n" + (stderr || err.message), executionTime: totalTime });
-                        resolve({ success: true, output: stdout, error: null, executionTime: totalTime });
-                    });
-                };
-
-                if (lang.compiler) {
-                    if (language === "text/x-java" || language === "java") {
-                        // ☕ JAVA: javac only takes the filename, no -o or -O flags
-                        execFile("javac", [fileName], { cwd: jobDir, timeout: 15000 }, (cErr, cOut, cErrOut) => {
-                            if (cErr && cErr.code === 'ENOENT') {
-                                // FALLBACK TO DOCKER
-                                console.log(`[CodeRunner] javac not found. Falling back to Docker...`);
-                                const dockerArgs = [
-                                    'run', '--rm', '-v', `${jobDir}:/app`, '-w', '/app',
-                                    'openjdk:latest', 'sh', '-c', `javac ${fileName} && java ${className}`
-                                ];
-                                return execFile('docker', dockerArgs, { timeout: 60000 }, (dErr, dOut, dErrOut) => {
-                                    const totalTime = Date.now() - startTime;
-                                    cleanup(jobDir);
-                                    if (dErr) return resolve({ success: false, output: dOut, error: "Docker Error: " + (dErrOut || dErr.message), executionTime: totalTime });
-                                    resolve({ success: true, output: dOut, error: null, executionTime: totalTime });
-                                });
-                            }
-
-                            if (cErr) {
-                                cleanup(jobDir);
-                                return resolve({ success: false, output: cOut, error: "Compilation Error:\n" + (cErrOut || cErr.message), executionTime: Date.now() - startTime });
-                            }
-
-                            // Run: java -cp <jobDir> ClassName
-                            execFile("java", ["-cp", jobDir, className], { cwd: jobDir, timeout: 10000 }, (rErr, rOut, rErrOut) => {
-                                const totalTime = Date.now() - startTime;
-                                cleanup(jobDir);
-                                if (rErr) return resolve({ success: false, output: rOut, error: "Runtime Error:\n" + (rErrOut || rErr.message), executionTime: totalTime });
-                                resolve({ success: true, output: rOut, error: null, executionTime: totalTime });
-                            });
-                        });
-                    } else {
-                        // 🔧 C/C++: g++ with -o and optimization flags
-                        const outBin = process.platform === 'win32' ? 'main.exe' : './main';
-
-                        execFile("g++", [fileName, "-o", "main", "-O0"], { cwd: jobDir, timeout: 10000 }, (cErr) => {
-                            if (cErr && cErr.code === 'ENOENT') {
-                                // FALLBACK TO DOCKER
-                                console.log(`[CodeRunner] g++ not found. Falling back to Docker...`);
-                                const dockerCmd = `g++ ${fileName} -o main -O0 && ./main`;
-                                const dockerArgs = [
-                                    'run', '--rm', '-v', `${jobDir}:/app`, '-w', '/app',
-                                    'gcc:latest', 'sh', '-c', dockerCmd
-                                ];
-                                return execFile('docker', dockerArgs, { timeout: 60000 }, (dErr, dOut, dErrOut) => {
-                                    const totalTime = Date.now() - startTime;
-                                    cleanup(jobDir);
-                                    if (dErr) return resolve({ success: false, output: dOut, error: "Docker Error: " + (dErrOut || dErr.message), executionTime: totalTime });
-                                    resolve({ success: true, output: dOut, error: null, executionTime: totalTime });
-                                });
-                            }
-
-                            if (cErr) {
-                                cleanup(jobDir);
-                                return resolve({ success: false, output: "", error: "Compilation Error: " + cErr.message, executionTime: Date.now() - startTime });
-                            }
-
-                            execFile(outBin, [], { cwd: jobDir, timeout: 5000 }, (rErr, rOut, rErrOut) => {
-                                const totalTime = Date.now() - startTime;
-                                cleanup(jobDir);
-                                if (rErr) return resolve({ success: false, output: rOut, error: "Runtime Error:\n" + (rErrOut || rErr.message), executionTime: totalTime });
-                                resolve({ success: true, output: rOut, error: null, executionTime: totalTime });
-                            });
-                        });
-                    }
-                } else {
-                    // Interpreted (Try python3 then python, then Docker)
-                    const hostCmd = language === "python" ? (process.platform === 'win32' ? "python" : "python3") : lang.runner;
-                    
-                    execFile(hostCmd, [fileName], { cwd: jobDir, timeout: 5000 }, (err, stdout, stderr) => {
-                        if (err && err.code === 'ENOENT') {
-                            const dockerImg = language === "python" ? "python:3-slim" : "node:slim";
-                            const dockerArgs = ['run', '--rm', '-v', `${jobDir}:/app`, '-w', '/app', dockerImg, lang.runner, fileName];
-                            return execFile('docker', dockerArgs, { timeout: 30000 }, (dErr, dOut, dErrOut) => {
-                                const totalTime = Date.now() - startTime;
-                                cleanup(jobDir);
-                                if (dErr) return resolve({ success: false, output: dOut, error: dErrOut || dErr.message, executionTime: totalTime });
-                                resolve({ success: true, output: dOut, error: null, executionTime: totalTime });
-                            });
-                        }
-                        const totalTime = Date.now() - startTime;
-                        cleanup(jobDir);
-                        if (err) return resolve({ success: false, output: stdout, error: stderr || err.message, executionTime: totalTime });
-                        resolve({ success: true, output: stdout, error: null, executionTime: totalTime });
-                    });
-                }
-            }
-
-        } catch (err) {
-            cleanup(jobDir);
-            resolve({ success: false, output: "", error: "Runner System Error: " + err.message, executionTime: Date.now() - startTime });
-        }
+        child.stdin.on('error', () => {}); // the program may exit before reading all input
+        child.stdin.end(input ? String(input) : '');
     });
+}
+
+function describeFailure(stage, result) {
+    if (result.reason === 'timeout') return `${stage} timed out or exceeded the CPU limit.`;
+    if (result.reason === 'output') return `${stage} produced more than ${LIMITS.maxOutputBytes / 1024} KB of output.`;
+    return `${stage} Error:\n${result.stderr}`;
+}
+
+function prepareJob(code, langKey) {
+    const jobDir = path.join(JOBS_DIR, crypto.randomUUID());
+    fs.mkdirSync(jobDir, { mode: 0o700 });
+
+    let fileName = LANGUAGES[langKey].file;
+    let className = null;
+    if (langKey === 'java') {
+        const match = code.match(/public\s+class\s+([A-Za-z_]\w*)/);
+        className = match ? match[1] : 'Solution';
+        fileName = `${className}.java`;
+    }
+    fs.writeFileSync(path.join(jobDir, fileName), code, { mode: 0o600 });
+
+    if (IS_PRODUCTION && IS_ROOT) {
+        fs.chownSync(jobDir, SANDBOX_UID, SANDBOX_GID);
+        fs.chownSync(path.join(jobDir, fileName), SANDBOX_UID, SANDBOX_GID);
+    }
+    return { jobDir, fileName, className };
+}
+
+async function runNative(langKey, job, input) {
+    const lang = LANGUAGES[langKey];
+    const maxProcesses = lang.jvm ? LIMITS.jvmMaxProcesses : LIMITS.maxProcesses;
+    const useUlimit = process.platform !== 'win32';
+
+    const call = (cmd, args, timeoutMs, memoryKb, stdin) => {
+        const [c, a] = useUlimit ? withLimits(cmd, args, { memoryKb, maxProcesses }) : [cmd, args];
+        return exec(c, a, { cwd: job.jobDir, timeoutMs, input: stdin, sandboxed: true });
+    };
+
+    if (lang.compile) {
+        const [cc, ccArgs] = lang.compile(job.fileName);
+        const compiled = await call(cc, ccArgs, LIMITS.compileTimeoutMs, lang.noAddressLimit ? null : LIMITS.compileMemoryKb, '');
+        if (!compiled.ok) return { result: compiled, stage: 'Compilation' };
+    }
+
+    let [rc, rcArgs] = lang.run(job.fileName, job.className);
+    if (process.platform === 'win32' && rc === './main') rc = path.join(job.jobDir, 'main.exe');
+    const ran = await call(rc, rcArgs, LIMITS.runTimeoutMs, lang.noAddressLimit ? null : LIMITS.memoryKb, input);
+    return { result: ran, stage: 'Runtime' };
+}
+
+async function runInDocker(langKey, job, input) {
+    const lang = LANGUAGES[langKey];
+    const steps = [];
+    if (lang.compile) steps.push(lang.compile(job.fileName, true));
+    steps.push(lang.run(job.fileName, job.className));
+    const script = steps
+        .map(([c, a]) => [c, ...a].map((p) => `'${String(p).replace(/'/g, `'\\''`)}'`).join(' '))
+        .join(' && ');
+
+    const dockerArgs = [
+        'run', '--rm', '-i',
+        '--network', 'none',
+        '--memory', '512m', '--cpus', '1', '--pids-limit', String(lang.jvm ? LIMITS.jvmMaxProcesses : LIMITS.maxProcesses),
+        '--security-opt', 'no-new-privileges',
+        '-v', `${job.jobDir}:/app`, '-w', '/app',
+        DOCKER_IMAGES[langKey], 'sh', '-c', script,
+    ];
+    const result = await exec('docker', dockerArgs, {
+        cwd: job.jobDir, timeoutMs: 60000, input, sandboxed: false,
+    });
+    return { result, stage: 'Execution' };
+}
+
+/** Public entry point. Always resolves with { success, output, error, executionTime }. */
+const runCode = async (language, code, input = '') => {
+    const startTime = Date.now();
+    const langKey = normalizeLanguage(language);
+    if (!langKey) {
+        return { success: false, output: '', error: `Language '${language}' is not supported.`, executionTime: 0 };
+    }
+
+    let job;
+    try {
+        job = prepareJob(code, langKey);
+        let { result, stage } = await runNative(langKey, job, input);
+
+        if (!result.ok && result.reason === 'missing' && !IS_PRODUCTION) {
+            ({ result, stage } = await runInDocker(langKey, job, input));
+        }
+
+        const executionTime = Date.now() - startTime;
+        if (result.ok) return { success: true, output: result.stdout, error: null, executionTime };
+        if (result.reason === 'missing') {
+            return { success: false, output: '', error: 'The compiler or runtime for this language is not installed on the server.', executionTime };
+        }
+        return { success: false, output: result.stdout, error: describeFailure(stage, result), executionTime };
+    } catch (err) {
+        return { success: false, output: '', error: 'Runner System Error: ' + err.message, executionTime: Date.now() - startTime };
+    } finally {
+        if (job) fs.rm(job.jobDir, { recursive: true, force: true }, () => {});
+    }
 };
 
-const cleanup = (dir) => {
-    try { if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
-};
-
-module.exports = {
-    runCode
-};
+module.exports = { runCode, normalizeLanguage, LIMITS };
