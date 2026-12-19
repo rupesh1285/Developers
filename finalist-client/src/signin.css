@@ -733,6 +733,12 @@ input:focus {
     animation: blinkCursor 1s step-end infinite;
 }
 
+@keyframes blinkCursor {
+    50% {
+        opacity: 0;
+    }
+}
+
 /* DUAL ROLLER (Desktop Only) */
 .dual-roller-wrapper {
     display: flex;
