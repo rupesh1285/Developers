@@ -26,7 +26,7 @@ test('removes exactly the four benchmark accounts and their data', async () => {
     const users = [await bench(1), await bench(2), await bench(3)];
     assert.deepEqual({ ...(await removeBenchAccounts()) }, { found: 3, deleted: 0 });
 
-    users.push(await bench(4));
+    users.push(await User.create({ name: 'Benchmark', email: 'bench-probe-1797632990754@example.com', password: 'x' }));
     for (const u of [users[0], keep[0]]) {
         await Progress.create({ user: u._id, problem, solved: true });
         await Workspace.create({ user: u._id, problem, code: 'x' });

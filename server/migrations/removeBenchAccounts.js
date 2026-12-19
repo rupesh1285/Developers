@@ -9,7 +9,7 @@ const benchStatus = {};
 
 async function removeBenchAccounts() {
     const users = await User.find({
-        email: /^bench-\d{13}@example\.com$/,
+        email: /^bench-(probe-)?\d{13}@example\.com$/,
         name: 'Benchmark',
         emailVerified: { $ne: true },
     }).select('_id').lean();
