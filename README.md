@@ -2,9 +2,9 @@
 
 A coding interview practice platform. Solve data structure and algorithm problems in the browser in five languages, submit against hidden tests, get hints from an AI tutor, and track your progress by topic.
 
-**[Live demo](https://finalist-v1.vercel.app)** · [Project page](https://rupesh1285.github.io/Developers/)
+**[Live demo](https://finalist-v1.vercel.app)** · [Project page](https://rupesh1285.github.io/finalist/)
 
-[![CI](https://github.com/rupesh1285/Developers/actions/workflows/ci.yml/badge.svg)](https://github.com/rupesh1285/Developers/actions/workflows/ci.yml)
+[![CI](https://github.com/rupesh1285/finalist/actions/workflows/ci.yml/badge.svg)](https://github.com/rupesh1285/finalist/actions/workflows/ci.yml)
 
 ![Problem workspace: an accepted Python solution to Two Sum](docs/images/workspace.webp)
 
@@ -104,8 +104,8 @@ The runner tests need Python, gcc, g++ and a JDK on your machine.
 Needs Node.js 22. You do not need a database or any API keys to try it.
 
 ```bash
-git clone https://github.com/rupesh1285/Developers.git
-cd Developers
+git clone https://github.com/rupesh1285/finalist.git
+cd finalist
 npm install
 npm run dev:local          # API on port 5000 with sample data in a temporary database
 ```
