@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
+import VerdictPanel from './VerdictPanel';
 
 const editorStyles = `
   /* Force CodeMirror to respect flex container and hide scrollbars */
@@ -41,6 +42,22 @@ const editorStyles = `
   }
   .ws-run-btn:disabled { background: #21262d; color: #484f58; cursor: not-allowed; box-shadow: none; transform: none; }
 
+  .ws-submit-btn { background: #238636; }
+  .ws-submit-btn:hover:not(:disabled) { background: #2ea043; box-shadow: 0 0 12px rgba(46, 160, 67, 0.3); }
+
+  .ws-console-tab {
+    background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer;
+    padding: 0 10px; font-size: 11px; font-weight: 600; color: #8b949e;
+  }
+  .ws-console-tab:hover { color: #c9d1d9; }
+  .ws-console-tab.active { color: #fff; border-bottom-color: #58a6ff; }
+  .ws-stdin {
+    flex: 1; width: 100%; box-sizing: border-box; resize: none; border: none;
+    background: #0d1117; color: #c9d1d9; padding: 12px 16px;
+    font: 13px/1.6 "Fira Code", monospace;
+  }
+  .ws-stdin:focus { outline: 1px solid rgba(88,166,255,0.5); outline-offset: -1px; }
+
   /* IDE header */
   .ws-ide-header {
     display: flex; align-items: center; gap: 10px; padding: 0 14px;
@@ -56,7 +73,7 @@ const editorStyles = `
   .ws-ide-header .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 `;
 
-export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef, isSolved, onToggleSolved }) {
+export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef, isSolved, onToggleSolved, judge, onAccepted }) {
   const { slug } = useParams();
 
   // 🌟 GLOBAL LANG: Default to the global preference, then the problem-specific one
@@ -69,6 +86,13 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
   const [output, setOutput] = useState(null);
   const [runError, setRunError] = useState(null);
   const [executionTime, setExecutionTime] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [verdict, setVerdict] = useState(null);
+  const [consoleTab, setConsoleTab] = useState('output');
+  // null until edited, so the first sample can serve as the default input
+  const [customInput, setCustomInput] = useState(null);
+  const stdin = customInput ?? judge?.samples?.[0]?.input ?? '';
+  const isBusy = isRunning || isSubmitting;
 
   // Vertical resizer between editor and console
   const [editorHeightPct, setEditorHeightPct] = useState(() => {
@@ -93,15 +117,15 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
     "text/x-csrc": "C", "text/x-c++src": "C++", "text/x-java": "Java"
   };
   const BOILERPLATES = {
-    "javascript": `/**\n * Problem: ${problem?.title}\n */\n\nfunction solve() {\n    // Write your logic here\n    \n}\n\n// Execute the solution\nsolve();`,
+    "javascript": `/**\n * Problem: ${problem?.title}\n */\n\nconst input = require('fs').readFileSync(0, 'utf8').trim().split('\\n');\n\nfunction solve() {\n    // Read from input[0], input[1], ... and print with console.log\n    \n}\n\n// Execute the solution\nsolve();`,
     
-    "python": `# Problem: ${problem?.title}\n\ndef solve():\n    # Write your logic here\n    pass\n\nif __name__ == "__main__":\n    solve()`,
+    "python": `# Problem: ${problem?.title}\n\ndef solve():\n    # Read with input(), write with print()\n    pass\n\nif __name__ == "__main__":\n    solve()`,
     
-    "text/x-csrc": `/**\n * Problem: ${problem?.title}\n */\n#include <stdio.h>\n\nvoid solve() {\n    // Write your logic here\n    \n}\n\nint main() {\n    solve();\n    return 0;\n}`,
+    "text/x-csrc": `/**\n * Problem: ${problem?.title}\n */\n#include <stdio.h>\n\nvoid solve() {\n    // Read with scanf, write with printf\n    \n}\n\nint main() {\n    solve();\n    return 0;\n}`,
     
-    "text/x-c++src": `#include <iostream>\nusing namespace std;\n\n/**\n * Problem: ${problem?.title}\n */\n\nvoid solve() {\n    // Write your logic here\n    \n}\n\nint main() {\n    solve();\n    return 0;\n}`,
+    "text/x-c++src": `#include <bits/stdc++.h>\nusing namespace std;\n\n/**\n * Problem: ${problem?.title}\n */\n\nvoid solve() {\n    // Read with cin, write with cout\n    \n}\n\nint main() {\n    solve();\n    return 0;\n}`,
     
-    "text/x-java": `/**\n * Problem: ${problem?.title}\n */\n\npublic class Solution {\n    public void solve() {\n        // Write your logic here\n        \n    }\n\n    public static void main(String[] args) {\n        Solution sol = new Solution();\n        sol.solve();\n    }\n}`
+    "text/x-java": `/**\n * Problem: ${problem?.title}\n */\nimport java.util.*;\n\npublic class Solution {\n    public void solve() {\n        Scanner in = new Scanner(System.in);\n        // Read with in.nextInt(), write with System.out.println\n        \n    }\n\n    public static void main(String[] args) {\n        Solution sol = new Solution();\n        sol.solve();\n    }\n}`
   };
 
   useEffect(() => {
@@ -212,15 +236,39 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
     setLangMenuOpen(false);
   };
 
+  // Results must be visible even if the console was collapsed
+  const showConsole = () => {
+    setVerdict(null);
+    setConsoleTab('output');
+    setEditorHeightPct(pct => (pct > 98 ? 65 : pct));
+  };
+
+  const handleSubmit = async () => {
+    if (!cmInstanceRef.current) return;
+    setIsSubmitting(true); setRunError(null); setOutput(null); setExecutionTime(null); showConsole();
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_URL}/api/submit/${problem._id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+        body: JSON.stringify({ language, code: cmInstanceRef.current.getValue() })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || data.message || 'Submission failed');
+      setVerdict(data);
+      if (data.verdict === 'Accepted') onAccepted?.();
+    } catch (err) { setRunError(err.message || 'Network error while submitting'); }
+    finally { setIsSubmitting(false); }
+  };
+
   const handleRunCode = async () => {
     if (!cmInstanceRef.current) return;
     // 🌍 Multi-language support enabled!
-    setIsRunning(true); setRunError(null); setOutput(null); setExecutionTime(null);
+    setIsRunning(true); setRunError(null); setOutput(null); setExecutionTime(null); showConsole();
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(`${import.meta.env.VITE_API_URL}/api/run`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ language, code: cmInstanceRef.current.getValue() })
+        body: JSON.stringify({ language, code: cmInstanceRef.current.getValue(), input: stdin })
       });
       const data = await response.json();
       if (!response.ok && !data.error) {
@@ -235,7 +283,7 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
   // ── DYNAMIC LOADING TEXT ──
   const [loadingText, setLoadingText] = useState("Compiling...");
   useEffect(() => {
-    if (!isRunning) return;
+    if (!isBusy) return;
     const sequence = ["Compiling...", "Compiling...", "Running Code...", "Running Code...", "Fetching Results...", "Finalizing..."];
     let i = 0;
     const interval = setInterval(() => {
@@ -243,7 +291,7 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
       setLoadingText(sequence[i]);
     }, 1500); // 🌟 Relaxed interval for a premium feel
     return () => clearInterval(interval);
-  }, [isRunning]);
+  }, [isBusy]);
 
   const handleResetCode = () => {
     setIsResetModalOpen(true);
@@ -299,10 +347,16 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
             >
               <i className="ri-refresh-line"></i>
             </button>
-            <button className="ws-run-btn" onClick={handleRunCode} disabled={isRunning}>
+            <button className="ws-run-btn" onClick={handleRunCode} disabled={isBusy}>
               <i className={isRunning ? 'ri-loader-4-line ri-spin' : 'ri-play-fill'}></i>
               {isRunning ? 'Running…' : 'Run Code'}
             </button>
+            {judge?.supported && (
+              <button className="ws-run-btn ws-submit-btn" onClick={handleSubmit} disabled={isBusy}>
+                <i className={isSubmitting ? 'ri-loader-4-line ri-spin' : 'ri-upload-cloud-2-line'}></i>
+                {isSubmitting ? 'Judging…' : 'Submit'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -353,24 +407,41 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
             <>
               <div style={{ padding: '4px 14px', borderBottom: '1px solid #21262d', display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, height: '32px' }}>
                 <i className="ri-terminal-line" style={{ color: '#58a6ff', fontSize: '12px' }}></i>
-                <span style={{ fontWeight: 700, fontSize: '9px', color: '#8b949e', textTransform: 'uppercase', letterSpacing: '1px' }}>Output Console</span>
+                <div role="tablist" aria-label="Console" style={{ display: 'flex', gap: '4px', height: '100%' }}>
+                  {[['output', 'Output'], ['input', 'Input']].map(([id, label]) => (
+                    <button key={id} type="button" role="tab" aria-selected={consoleTab === id}
+                      className={`ws-console-tab ${consoleTab === id ? 'active' : ''}`} onClick={() => setConsoleTab(id)}>{label}</button>
+                  ))}
+                </div>
                 {executionTime !== null && (
                   <span style={{ marginLeft: 'auto', color: '#3fb950', fontSize: '10px', fontFamily: 'monospace', background: 'rgba(63,185,80,0.08)', padding: '0px 6px', borderRadius: '10px', border: '1px solid rgba(63,185,80,0.2)' }}>
                     ✓ {executionTime}ms
                   </span>
                 )}
               </div>
+              {consoleTab === 'input' ? (
+                <textarea className="ws-stdin" aria-label="Program input (stdin)" spellCheck={false}
+                  placeholder="Text your program reads from standard input when you press Run Code."
+                  value={stdin} onChange={(e) => setCustomInput(e.target.value)} />
+              ) : (
               <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px', fontFamily: '"Fira Code", monospace', fontSize: '13px', lineHeight: '1.6' }}>
-                {isRunning && (
+                {isBusy && (
                   <div style={{ color: '#8b949e', display: 'flex', alignItems: 'center', gap: '10px' }}>
                     <i className="ri-loader-4-line ri-spin" style={{ fontSize: '18px', color: '#58a6ff' }}></i>
                     <span style={{ fontWeight: 600, letterSpacing: '0.5px' }}>{loadingText}</span>
                   </div>
                 )}
-                {!isRunning && !output && !runError && <div style={{ color: '#484f58' }}>Run your code to see output here.</div>}
+                {!isBusy && !output && !runError && !verdict && (
+                  <div style={{ color: '#8b949e' }}>
+                    {executionTime !== null ? 'Your program printed nothing.'
+                      : judge?.supported ? 'Run uses the Input tab. Submit checks your code against all test cases.' : 'Run your code to see output here.'}
+                  </div>
+                )}
+                {verdict && <VerdictPanel result={verdict} />}
                 {output && <pre style={{ whiteSpace: 'pre-wrap', color: '#3fb950', margin: 0 }}>{output}</pre>}
                 {runError && <pre style={{ whiteSpace: 'pre-wrap', color: '#f85149', margin: 0 }}>{runError}</pre>}
               </div>
+              )}
             </>
           )}
         </div>

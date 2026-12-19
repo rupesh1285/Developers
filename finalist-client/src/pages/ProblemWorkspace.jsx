@@ -105,6 +105,19 @@ export default function ProblemWorkspace() {
   const [isStarred, setIsStarred] = useState(false);
   const [isSolved, setIsSolved] = useState(false);
 
+  // Input/output format and samples for problems that can be submitted
+  const [judge, setJudge] = useState(null);
+  const problemId = problem?._id;
+  useEffect(() => {
+    if (!problemId) return;
+    const controller = new AbortController();
+    fetch(`${import.meta.env.VITE_API_URL}/api/submit/${problemId}`, { signal: controller.signal })
+      .then(res => (res.ok ? res.json() : null))
+      .then(setJudge)
+      .catch(() => {});
+    return () => { controller.abort(); setJudge(null); };
+  }, [problemId]);
+
   // Topic pill animation state
   const [showTopics, setShowTopics] = useState(false);
   const [topicsFading, setTopicsFading] = useState(false);
@@ -329,6 +342,26 @@ export default function ProblemWorkspace() {
     }
   };
 
+  const syncSolvedCache = (id, solved) => {
+    const prev = JSON.parse(localStorage.getItem('finalist_solved') || '[]');
+    const next = JSON.stringify(solved ? [...new Set([...prev, id])] : prev.filter(x => x !== id));
+    localStorage.setItem('finalist_solved', next);
+    // Notify other components/tabs
+    window.dispatchEvent(new StorageEvent('storage', { key: 'finalist_solved', newValue: next }));
+  };
+
+  // The server already marked the problem solved when it accepted the submission
+  const handleAccepted = async () => {
+    setIsSolved(true);
+    syncSolvedCache(problem._id, true);
+    try {
+      await fetchAnalytics(import.meta.env.VITE_API_URL, localStorage.getItem('token'));
+      window.dispatchEvent(new Event('finalist:analytics-sync'));
+    } catch (err) {
+      console.error('Error refreshing analytics:', err);
+    }
+  };
+
   const handleToggleSolved = async () => {
     if (!problem) return;
     const id = String(problem._id);
@@ -336,13 +369,7 @@ export default function ProblemWorkspace() {
 
     setIsSolved(newIsSolved);
 
-    // Sync localStorage
-    const prev = JSON.parse(localStorage.getItem('finalist_solved') || '[]');
-    const next = newIsSolved ? [...new Set([...prev, id])] : prev.filter(x => x !== id);
-    localStorage.setItem('finalist_solved', JSON.stringify(next));
-
-    // Notify other components/tabs
-    window.dispatchEvent(new StorageEvent('storage', { key: 'finalist_solved', newValue: JSON.stringify(next) }));
+    syncSolvedCache(id, newIsSolved);
 
     try {
       const token = localStorage.getItem('token');
@@ -589,6 +616,22 @@ export default function ProblemWorkspace() {
                         </div>
                       )}
 
+                      {judge?.supported && (
+                        <section className="judge-format">
+                          <h3>Submitting</h3>
+                          Write a full program that reads from standard input and prints the answer.
+                          <dl>
+                            <dt>Input format</dt><dd>{judge.inputFormat}</dd>
+                            <dt>Output format</dt><dd>{judge.outputFormat}</dd>
+                            <dt>Example 1 as input</dt><dd><pre>{judge.samples[0].input}</pre></dd>
+                            <dt>Expected output</dt><dd><pre>{judge.samples[0].expected}</pre></dd>
+                          </dl>
+                          <p className="judge-limits">
+                            {judge.totalTests} tests · CPU limit per test: {judge.cpuSeconds.cpp} s for C and C++, {judge.cpuSeconds.java} s for other languages
+                          </p>
+                        </section>
+                      )}
+
                       {(problem.timeComplexity || problem.spaceComplexity) && (
                         <div style={{ marginBottom: '40px' }}>
                           <h3 style={{ color: '#8b949e', fontSize: '13px', fontWeight: '700', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Complexity</h3>
@@ -629,12 +672,15 @@ export default function ProblemWorkspace() {
                 <span style={{ fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase' }}>Code Space</span>
               </div>
             ) : (
-              <CodeEditor 
+              <CodeEditor
+                key={problem._id}
                 problem={problem} 
                 isActive={true} 
                 cmInstanceRef={cmInstanceRef} 
                 isSolved={isSolved}
                 onToggleSolved={handleToggleSolved}
+                judge={judge}
+                onAccepted={handleAccepted}
               />
             )}
           </div>

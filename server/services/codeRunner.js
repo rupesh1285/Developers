@@ -106,9 +106,9 @@ const normalizeLanguage = (language) => ALIASES[String(language || '').toLowerCa
  * Wraps a command in `bash -c 'ulimit ...; exec cmd args'` so limits apply to it and its children.
  * bash, not sh: on Debian `sh` is dash, which has no `ulimit -u` and aborts on it.
  */
-function withLimits(cmd, args, { memoryKb, maxProcesses }) {
+function withLimits(cmd, args, { memoryKb, maxProcesses, cpuSeconds = LIMITS.cpuSeconds }) {
     const limits = [
-        `ulimit -t ${LIMITS.cpuSeconds}`,
+        `ulimit -t ${cpuSeconds}`,
         // RLIMIT_NPROC counts every process and thread of the *user*, not of this run, so it
         // only makes sense for the dedicated sandbox user. Elsewhere (dev, CI) the shared
         // user's existing processes would eat the budget and Node could not start its threads.
@@ -168,6 +168,16 @@ function sweepSandboxUser() {
     })()
         .catch((e) => console.error('[CodeRunner] sweep failed:', e))
         .finally(() => { sweeping = null; });
+}
+
+async function beginRun() {
+    while (sweeping) await sweeping;
+    activeRuns++;
+}
+function endRun(job) {
+    activeRuns--;
+    sweepSandboxUser();
+    if (job) fs.rm(job.jobDir, { recursive: true, force: true }, () => {});
 }
 
 /**
@@ -276,26 +286,36 @@ function prepareJob(code, langKey) {
     return { jobDir, fileName, className };
 }
 
-async function runNative(langKey, job, input) {
+/** Compiles (if needed) and returns { failure } or { execute(input, limits) }. */
+async function prepareNative(langKey, job) {
     const lang = LANGUAGES[langKey];
     const maxProcesses = lang.jvm ? LIMITS.jvmMaxProcesses : LIMITS.maxProcesses;
     const useUlimit = process.platform !== 'win32';
 
-    const call = (cmd, args, timeoutMs, memoryKb, stdin) => {
-        const [c, a] = useUlimit ? withLimits(cmd, args, { memoryKb, maxProcesses }) : [cmd, args];
+    const call = (cmd, args, timeoutMs, memoryKb, stdin, cpuSeconds) => {
+        const [c, a] = useUlimit ? withLimits(cmd, args, { memoryKb, maxProcesses, cpuSeconds }) : [cmd, args];
         return exec(c, a, { cwd: job.jobDir, timeoutMs, input: stdin, sandboxed: true });
     };
 
     if (lang.compile) {
         const [cc, ccArgs] = lang.compile(job.fileName);
         const compiled = await call(cc, ccArgs, LIMITS.compileTimeoutMs, lang.noAddressLimit ? null : LIMITS.compileMemoryKb, '');
-        if (!compiled.ok) return { result: compiled, stage: 'Compilation' };
+        if (!compiled.ok) return { failure: compiled };
     }
 
     let [rc, rcArgs] = lang.run(job.fileName, job.className);
     if (process.platform === 'win32' && rc === './main') rc = path.join(job.jobDir, 'main.exe');
-    const ran = await call(rc, rcArgs, LIMITS.runTimeoutMs, lang.noAddressLimit ? null : LIMITS.memoryKb, input);
-    return { result: ran, stage: 'Runtime' };
+    const memoryKb = lang.noAddressLimit ? null : LIMITS.memoryKb;
+    return {
+        execute: (input, { timeoutMs = LIMITS.runTimeoutMs, cpuSeconds } = {}) =>
+            call(rc, rcArgs, timeoutMs, memoryKb, input, cpuSeconds),
+    };
+}
+
+async function runNative(langKey, job, input) {
+    const { failure, execute } = await prepareNative(langKey, job);
+    if (failure) return { result: failure, stage: 'Compilation' };
+    return { result: await execute(input), stage: 'Runtime' };
 }
 
 async function runInDocker(langKey, job, input) {
@@ -329,10 +349,8 @@ const runCode = async (language, code, input = '') => {
         return { success: false, output: '', error: `Language '${language}' is not supported.`, executionTime: 0 };
     }
 
-    while (sweeping) await sweeping;
-
     let job;
-    activeRuns++;
+    await beginRun();
     try {
         job = prepareJob(code, langKey);
         let { result, stage } = await runNative(langKey, job, input);
@@ -351,10 +369,64 @@ const runCode = async (language, code, input = '') => {
         console.error('[CodeRunner] system error:', err);
         return { success: false, output: '', error: 'Runner system error. Please try again.', executionTime: Date.now() - startTime };
     } finally {
-        activeRuns--;
-        sweepSandboxUser();
-        if (job) fs.rm(job.jobDir, { recursive: true, force: true }, () => {});
+        endRun(job);
     }
 };
 
-module.exports = { runCode, normalizeLanguage, LIMITS };
+// Verdicts are based on CPU time, which does not depend on how busy the server is.
+// The longer wall limit only catches programs that wait forever.
+const JUDGE = {
+    cpuSeconds: { c: 2, cpp: 2, java: 5, python: 5, javascript: 5 },
+    wallMs: 12000,
+    totalMs: 60000, // whole submission, below the host's request timeout
+};
+
+/**
+ * Runs a program against tests ([{ input, expected }]) and stops at the first failure.
+ * Resolves with { verdict, passed, total, timeMs, error?, failedIndex?, output? }.
+ */
+async function judgeCode(language, code, tests, sameOutput) {
+    const langKey = normalizeLanguage(language);
+    if (!langKey) throw new Error(`Unsupported language: ${language}`);
+
+    const total = tests.length;
+    let passed = 0;
+    let timeMs = 0;
+    let job;
+    await beginRun();
+    try {
+        const startedAt = Date.now();
+        job = prepareJob(code, langKey);
+        const { failure, execute } = await prepareNative(langKey, job);
+        if (failure) {
+            if (failure.reason === 'missing') return { verdict: 'Judge Error', passed, total, error: 'This language is not installed on the server.' };
+            return { verdict: 'Compilation Error', passed, total, error: describeFailure('Compilation', failure) };
+        }
+
+        for (const [index, test] of tests.entries()) {
+            const remaining = JUDGE.totalMs - (Date.now() - startedAt);
+            if (remaining <= 0) return { verdict: 'Judge Error', passed, total, error: 'The judge is busy. Please submit again.' };
+
+            const testStart = Date.now();
+            const result = await execute(test.input, {
+                timeoutMs: Math.min(JUDGE.wallMs, remaining), cpuSeconds: JUDGE.cpuSeconds[langKey],
+            });
+            timeMs = Math.max(timeMs, Date.now() - testStart);
+
+            if (!result.ok) {
+                if (result.reason === 'missing') return { verdict: 'Judge Error', passed, total, error: 'This language is not installed on the server.' };
+                const verdict = { timeout: 'Time Limit Exceeded', output: 'Output Limit Exceeded' }[result.reason] || 'Runtime Error';
+                return { verdict, passed, total, timeMs, failedIndex: index, output: result.stdout, error: verdict === 'Runtime Error' ? result.stderr : undefined };
+            }
+            if (!sameOutput(result.stdout, test.expected)) {
+                return { verdict: 'Wrong Answer', passed, total, timeMs, failedIndex: index, output: result.stdout };
+            }
+            passed++;
+        }
+        return { verdict: 'Accepted', passed, total, timeMs };
+    } finally {
+        endRun(job);
+    }
+}
+
+module.exports = { runCode, judgeCode, normalizeLanguage, LIMITS, JUDGE };

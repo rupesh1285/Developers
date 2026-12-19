@@ -1,0 +1,16 @@
+.verdict-title { display: flex; align-items: center; gap: 8px; font: 700 18px/1.4 system-ui, sans-serif; }
+.verdict-title.accepted { color: #3fb950; }
+.verdict-title.failed { color: #f85149; }
+.verdict-meta, .verdict-note { color: #8b949e; font: 13px/1.6 system-ui, sans-serif; margin: 2px 0 12px; }
+.verdict-case { display: grid; gap: 10px; }
+.verdict-label { color: #8b949e; font: 600 12px/1.6 system-ui, sans-serif; margin-bottom: 4px; }
+.verdict pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.verdict-block pre { background: rgba(22, 27, 34, 0.6); border: 1px solid #21262d; border-radius: 6px; padding: 8px 12px; color: #c9d1d9; }
+.verdict-error { color: #f85149; }
+
+.judge-format { margin-bottom: 28px; font-size: 13px; line-height: 1.7; color: #c9d1d9; }
+.judge-format h3 { color: #8b949e; font-size: 13px; font-weight: 700; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+.judge-format dt { color: #8b949e; font-weight: 600; margin-top: 10px; }
+.judge-format dd { margin: 0; white-space: pre-line; }
+.judge-format pre { margin: 4px 0 0; background: rgba(22, 27, 34, 0.6); border: 1px solid #21262d; border-radius: 6px; padding: 8px 12px; overflow-x: auto; font: 13px/1.6 "Fira Code", monospace; }
+.judge-format .judge-limits { color: #8b949e; margin: 12px 0 0; }

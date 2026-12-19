@@ -81,6 +81,8 @@ const limiter = (windowMinutes, limit, message) => rateLimit({
 // Baseline for every API route, so no endpoint can be hammered without limit
 app.use("/api", limiter(1, 300, "Too many requests. Please slow down."));
 app.use("/api/run", limiter(1, 20, "Too many code runs. Please wait a minute and try again."));
+const submitLimiter = limiter(1, 10, "Too many submissions. Please wait a minute and try again.");
+app.use("/api/submit", (req, res, next) => (req.method === "POST" ? submitLimiter(req, res, next) : next()));
 app.use("/api/ai", limiter(1, 10, "Too many AI tutor requests. Please wait a minute and try again."));
 app.use(["/api/auth/login", "/api/auth/signup"], limiter(15, 20, "Too many attempts. Please try again in 15 minutes."));
 
@@ -175,6 +177,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/problems", problemRoutes);
 app.use("/api/progress", progressRoutes);
 app.use("/api/run", runRoutes);
+app.use("/api/submit", require("./routes/submitRoutes"));
 
 async function connectDB() {
   if (!process.env.MONGO_URI) {

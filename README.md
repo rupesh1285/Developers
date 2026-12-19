@@ -49,7 +49,7 @@
 
 | 📚 Problems | 🔌 API Endpoints | 💻 Runner Languages | 📦 Route Modules |
 |:-----------:|:----------------:|:--------:|:----------------:|
-| **207** | **25** | **5** (C, C++, Java, Python, JS) | **6** |
+| **207** | **27** | **5** (C, C++, Java, Python, JS) | **6** |
 
 </div>
 
@@ -167,6 +167,7 @@
 
 ### 🚀 V2 — In Progress (Started May 2026)
 - [x] Sandboxed code runner for C, C++, Java, Python and JavaScript (unprivileged user, CPU/memory/process limits, stdin support)
+- [x] Submit with a verdict (Accepted, Wrong Answer, Time Limit Exceeded, ...) on 20 problems, judged on CPU time against sample and hidden tests
 - [x] Rate limiting, Helmet headers and sanitized AI tutor output
 - [ ] Achievement system (XP, levels, badges)
 - [ ] Streak milestone rewards
@@ -211,6 +212,8 @@ node server/index.js
 # Terminal 2 — Frontend
 cd finalist-client && npm run dev
 ```
+
+No database? Run `npm run dev:local` in the root and in `finalist-client` to use sample data in a temporary in-memory MongoDB.
 
 > Frontend → `http://localhost:5173` · Backend → `http://localhost:5000`
 

@@ -744,7 +744,7 @@ export default function Signup() {
       <div className="float-card mini-card card-1">
         <div className="icon-box green"><i className="ri-checkbox-circle-fill"></i></div>
         <div className="card-text">
-          <h4>1000+ Problems</h4>
+          <h4>200+ Problems</h4>
           <span>Curated analytics</span>
         </div>
       </div>

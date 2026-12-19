@@ -2,7 +2,12 @@
 // NODE_ENV=production (CI does this), so submissions really run as the `sandbox` user:
 //   docker run --rm -e SECRET_PROBE=leak-me finalist-api node server/tests/sandbox-smoke.js
 const { execFileSync } = require('child_process');
-const { runCode } = require('../services/codeRunner');
+const { runCode, judgeCode } = require('../services/codeRunner');
+const { getJudgeProblem, getTests, sameOutput } = require('../judge');
+
+const twoSum = getTests(getJudgeProblem('Two Sum'));
+const judge = (language, code) => judgeCode(language, code, twoSum, sameOutput);
+const accepted = (r) => r.verdict === 'Accepted' && r.passed === twoSum.length;
 
 const checks = [
     ['C++ compiles and reads stdin', () => runCode('cpp', '#include <bits/stdc++.h>\nint main(){int n;std::cin>>n;std::cout<<n*2;}', '21'),
@@ -30,6 +35,14 @@ const checks = [
         (r) => !r.success && /timed out|CPU limit/.test(r.error) && r.executionTime < 7000],
     ['runaway output is capped', () => runCode('python', 'while True: print("x" * 1000)'),
         (r) => !r.success && /output/.test(r.error)],
+    ['judge accepts C', () => judge('c', '#include <stdio.h>\n#include <stdlib.h>\ntypedef struct{long v;int i;}P;\nint cmp(const void*a,const void*b){long x=((P*)a)->v,y=((P*)b)->v;return (x>y)-(x<y);}\nint main(){int n;long t;scanf("%d %ld",&n,&t);P*a=malloc(n*sizeof(P));for(int i=0;i<n;i++){scanf("%ld",&a[i].v);a[i].i=i;}qsort(a,n,sizeof(P),cmp);int l=0,r=n-1;while(l<r){long s=a[l].v+a[r].v;if(s==t)break;if(s<t)l++;else r--;}int x=a[l].i,y=a[r].i;printf("%d %d",x<y?x:y,x<y?y:x);}'), accepted],
+    ['judge accepts C++', () => judge('cpp', '#include <bits/stdc++.h>\nusing namespace std;\nint main(){int n;long long t;cin>>n>>t;unordered_map<long long,int>m;for(int i=0;i<n;i++){long long x;cin>>x;if(m.count(t-x)){cout<<m[t-x]<<" "<<i;return 0;}m[x]=i;}}'), accepted],
+    ['judge accepts Java', () => judge('java', 'import java.util.*;\npublic class Solution{public static void main(String[] z){Scanner in=new Scanner(System.in);int n=in.nextInt();long t=in.nextLong();Map<Long,Integer> m=new HashMap<>();for(int i=0;i<n;i++){long x=in.nextLong();if(m.containsKey(t-x)){System.out.println(m.get(t-x)+" "+i);return;}m.put(x,i);}}}'), accepted],
+    ['judge accepts Python', () => judge('python', 'n, t = map(int, input().split())\nseen = {}\nfor i, x in enumerate(map(int, input().split())):\n    if t - x in seen:\n        print(seen[t - x], i)\n        break\n    seen[x] = i'), accepted],
+    ['judge accepts JavaScript', () => judge('javascript', 'const [[n, t], a] = require("fs").readFileSync(0, "utf8").trim().split("\\n").map((l) => l.split(" ").map(Number));\nconst m = new Map();\nfor (let i = 0; i < n; i++) { if (m.has(t - a[i])) { console.log(m.get(t - a[i]), i); break; } m.set(a[i], i); }'), accepted],
+    ['judge rejects a correct but quadratic solution', () => judge('python', 'n, t = map(int, input().split())\na = list(map(int, input().split()))\nfor i in range(n):\n    for j in range(i + 1, n):\n        if a[i] + a[j] == t:\n            print(i, j)'),
+        (r) => r.verdict === 'Time Limit Exceeded' && r.passed === twoSum.length - 1],
+    ['judge reports compilation errors', () => judge('cpp', 'int main() { return x; }'), (r) => r.verdict === 'Compilation Error' && /undeclared/.test(r.error)],
 ];
 
 (async () => {
