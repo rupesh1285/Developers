@@ -1,235 +1,163 @@
-<div align="center">
+# Finalist
 
-<h1>
-  <img src="https://readme-typing-svg.demolab.com?font=Syne&weight=800&size=48&duration=3000&pause=1000&color=00D4FF&center=true&vCenter=true&width=500&height=70&lines=Finalist" alt="Finalist" />
-</h1>
+A coding interview practice platform. Solve data structure and algorithm problems in the browser in five languages, submit against hidden tests, get hints from an AI tutor, and track your progress by topic.
 
-<p><em>Ace every coding round and become the Finalist.</em></p>
+**[Live demo](https://finalist-v1.vercel.app)** · [Project page](https://rupesh1285.github.io/Developers/)
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-finalist--v1.vercel.app-00D4FF?style=for-the-badge&logo=vercel&logoColor=white)](https://finalist-v1.vercel.app)
-[![Interactive README](https://img.shields.io/badge/Interactive%20README-View%20Full%20Page-7C3AED?style=for-the-badge&logo=github&logoColor=white)](https://rupesh1285.github.io/Developers/)
-[![GitHub Repo](https://img.shields.io/badge/Source-rupesh1285%2FDevelopers-1e2d3d?style=for-the-badge&logo=github&logoColor=white)](https://github.com/rupesh1285/Developers)
+[![CI](https://github.com/rupesh1285/Developers/actions/workflows/ci.yml/badge.svg)](https://github.com/rupesh1285/Developers/actions/workflows/ci.yml)
 
-<br/>
+![Problem workspace: an accepted Python solution to Two Sum](docs/images/workspace.webp)
 
-[![Lighthouse Performance](https://img.shields.io/badge/Performance-95-10b981?style=flat-square&logo=lighthouse&logoColor=white)](https://finalist-v1.vercel.app)
-[![Lighthouse SEO](https://img.shields.io/badge/SEO-100-00D4FF?style=flat-square&logo=lighthouse&logoColor=white)](https://finalist-v1.vercel.app)
-[![Lighthouse Best Practices](https://img.shields.io/badge/Best%20Practices-100-7C3AED?style=flat-square&logo=lighthouse&logoColor=white)](https://finalist-v1.vercel.app)
-[![Lighthouse Accessibility](https://img.shields.io/badge/Accessibility-100-f59e0b?style=flat-square&logo=lighthouse&logoColor=white)](https://finalist-v1.vercel.app)
+![Dashboard with the problem list, difficulty progress and topic distribution (demo data)](docs/images/dashboard.webp)
 
-</div>
+> The API runs on a free host that sleeps when idle, so the first request can take up to a minute.
 
----
+## Features
 
-## 🧠 What is Finalist?
+- **207 problems** in 35 topics, with filters for difficulty, status and topic.
+- **Run code** in C, C++, Java, Python and JavaScript with your own input.
+- **Submit for a verdict** on 20 problems (173 tests): Accepted, Wrong Answer, Time Limit Exceeded, Runtime Error, Compilation Error. An accepted solution marks the problem solved.
+- **AI tutor** (Gemini) that sees your current code and gives hints before full answers.
+- **Progress tracking**: streaks, a 16-week activity heatmap and solved problems by topic.
+- **Saved work**: code and tutor chat are stored per problem for each user.
+- **Sign in** with email, Google or GitHub.
 
-**Finalist** is a full-stack AI-powered competitive programming prep platform built to help developers ace DSA rounds at top companies. With 200+ curated problems, a Gemini-powered AI tutor that reads your live code, and a GitHub-style analytics dashboard — it's your personal interview weapon.
+## Architecture
 
-> 💡 **[View the full interactive README with animations →](https://rupesh1285.github.io/Developers/)**
-
----
-
-## ✨ Features
-
-| Feature | Description |
-|---|---|
-| 🧠 **AI Tutor** | Gemini API receives full problem statement + your live code → context-aware hints |
-| 📊 **Bubble Analytics** | Real-time topic mastery visualization, updates on every solve/unsolve |
-| 🔥 **Activity Heatmap** | GitHub-style 16-week heatmap with color intensity scaled to daily volume |
-| ⚡ **Streak System** | Day-based current + max streak tracking with midnight rollover |
-| 💾 **Persistent Workspace** | Code + AI chat saved per user per problem, 1.5s debounced autosave |
-| 🔐 **OAuth 2.0 + JWT** | Google & GitHub OAuth via authorization code flow + custom JWT sessions |
-| 🚀 **CI/CD Pipeline** | GitHub Actions automated build + deploy on every push to main |
-
----
-
-## 📊 Stats
-
-<div align="center">
-
-| 📚 Problems | 🔌 API Endpoints | 💻 Runner Languages | 📦 Route Modules |
-|:-----------:|:----------------:|:--------:|:----------------:|
-| **207** | **27** | **5** (C, C++, Java, Python, JS) | **7** |
-
-</div>
-
----
-
-## 🛠️ Tech Stack
-
-**Frontend**
-
-![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
-![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
-
-**Backend**
-
-![Node.js](https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white)
-![Express.js](https://img.shields.io/badge/Express.js-404D59?style=for-the-badge&logo=express&logoColor=white)
-![JWT](https://img.shields.io/badge/JWT-FB015B?style=for-the-badge&logo=jsonwebtokens&logoColor=white)
-![OAuth](https://img.shields.io/badge/OAuth_2.0-EB5424?style=for-the-badge&logo=auth0&logoColor=white)
-
-**Database & DevOps**
-
-![MongoDB](https://img.shields.io/badge/MongoDB_Atlas-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
-![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=github-actions&logoColor=white)
-![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)
-![Render](https://img.shields.io/badge/Render-46E3B7?style=for-the-badge&logo=render&logoColor=white)
-
-**AI / External**
-
-![Gemini](https://img.shields.io/badge/Gemini_API-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)
-![Google](https://img.shields.io/badge/Google_OAuth-4285F4?style=for-the-badge&logo=google&logoColor=white)
-![GitHub](https://img.shields.io/badge/GitHub_OAuth-181717?style=for-the-badge&logo=github&logoColor=white)
-
----
-
-## 🏗️ Architecture
-
-```
-┌─────────────────┐         ┌──────────────────┐         ┌──────────────────┐
-│   React Client  │ ◄─────► │   Express API    │ ◄─────► │  MongoDB Atlas   │
-│    (Vercel)     │         │    (Render)      │         │   (Database)     │
-└─────────────────┘         └──────────────────┘         └──────────────────┘
-                                     │
-              ┌──────────────────────┼──────────────────────┐
-              │                      │                      │
-    ┌─────────────────┐   ┌──────────────────┐   ┌──────────────────┐
-    │   Gemini API    │   │  Google OAuth    │   │  GitHub Actions  │
-    │   (AI Tutor)    │   │  GitHub OAuth    │   │    (CI / CD)     │
-    └─────────────────┘   └──────────────────┘   └──────────────────┘
+```mermaid
+flowchart LR
+    A["React client<br/>Vercel"] -->|JWT| B["Express API<br/>Docker on Render"]
+    B --> C[("MongoDB Atlas")]
+    B --> D["Gemini API"]
+    B --> E["Google and GitHub OAuth"]
+    B --> F["Code runner<br/>separate user, resource limits"]
 ```
 
----
+**Stack:** React 19, Vite, CodeMirror · Node.js, Express 5, Mongoose · MongoDB Atlas · Docker, GitHub Actions, Vercel, Render
 
-## 🔌 API Endpoints
+## Engineering notes
 
-<details>
-<summary><strong>Auth Module</strong></summary>
+### Running untrusted code
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/auth/register` | Register new user |
-| `POST` | `/api/auth/login` | Login, returns JWT |
-| `GET`  | `/api/auth/google` | Initiate Google OAuth flow |
-| `GET`  | `/api/auth/github` | Initiate GitHub OAuth flow |
+The API executes code written by strangers, so every run is isolated from the server:
 
-</details>
+- It runs as a separate unprivileged user that cannot read the server's files, including the hidden tests.
+- It gets an almost empty environment, so it cannot read the server's secrets.
+- `ulimit` caps CPU time (5 s), memory (512 MB for C, C++ and Python), processes (64), file size and open files. Output stops at 256 KB.
+- Each run has its own process group. When the run ends, the whole group is killed, and a sweep removes processes that escaped it.
 
-<details>
-<summary><strong>Problems Module</strong></summary>
+CI builds the production image and attacks it with fork bombs, infinite loops, large allocations and attempts to read secrets. It does this a second time without `CAP_KILL`, because the host removes that capability and an earlier version could not stop runaway processes there.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET`  | `/api/problems` | Fetch all problems with filters |
-| `GET`  | `/api/problems/:id` | Get single problem |
-| `PUT`  | `/api/problems/:id/solve` | Mark solved, update streak + heatmap |
+**Known limits:** runs share one sandbox user and have network access. The host does not allow nested containers, which would isolate runs from each other.
 
-</details>
+### Judging solutions
 
-<details>
-<summary><strong>Analytics Module</strong></summary>
+- The program is compiled once, then run on each test until one fails.
+- Time limits use CPU time, not elapsed time, so a busy server does not fail a correct solution.
+- Expected outputs come from reference solutions, which are tested against separate brute-force solutions.
+- Large inputs reject slow solutions, such as an O(n²) Two Sum in Python.
+- Hidden tests are not shown in the app, but their generator is in this public repository.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET`  | `/api/analytics/heatmap` | 16-week activity data |
-| `GET`  | `/api/analytics/topics` | Topic mastery bubble data |
-| `GET`  | `/api/analytics/streak` | Current + max streak |
+### Keeping progress correct
 
-</details>
+Two quick clicks on "solved" could create duplicate records. A unique index and a single atomic update fixed this. A test sends 10 requests at once and checks that exactly one record exists.
 
-<details>
-<summary><strong>AI + Workspace Module</strong></summary>
+## Measurements
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/ai/hint` | Send problem + code to Gemini |
-| `PUT`  | `/api/workspace/:problemId` | Autosave code (1.5s debounce) |
-| `GET`  | `/api/workspace/:problemId` | Load saved workspace |
+Measured on the live site on 19 December 2026.
 
-</details>
+**Compile and run time on the server.** 20 runs per language, one at a time, on a warm free-tier instance. The program reads 1,000 integers and prints their sum. Reproduce with [`scripts/bench-live.mjs`](scripts/bench-live.mjs).
 
----
+| Language | Median | 95th percentile |
+|---|---|---|
+| Python | 24 ms | 95 ms |
+| JavaScript | 200 ms | 298 ms |
+| C | 490 ms | 583 ms |
+| C++ | 1,977 ms | 2,236 ms |
+| Java | 4,017 ms | 5,464 ms |
 
-## 🗺️ Roadmap
+The Java median was 8,164 ms. Starting the compiler from a prebuilt class archive and using only the fast JIT tier cut it by 51%.
 
-### ✅ V1 — Complete
-- [x] 200+ curated DSA, system design & algorithm problems
-- [x] Gemini AI tutor with live code + problem context
-- [x] OAuth 2.0 — Google & GitHub
-- [x] 16-week GitHub-style activity heatmap
-- [x] Real-time bubble chart topic analytics
-- [x] Day-based streak system (current + max)
-- [x] CI/CD pipeline via GitHub Actions
-- [x] Lighthouse 95 · SEO 100 · Accessibility 100 · Sub-1s FCP
+**Lighthouse 12, landing page.** Median of 3 runs.
 
-### 🚀 V2 — In Progress (Started May 2026)
-- [x] Sandboxed code runner for C, C++, Java, Python and JavaScript (unprivileged user, CPU/memory/process limits, stdin support)
-- [x] Submit with a verdict (Accepted, Wrong Answer, Time Limit Exceeded, ...) on 20 problems, judged on CPU time against sample and hidden tests
-- [x] Rate limiting, Helmet headers and sanitized AI tutor output
-- [ ] Achievement system (XP, levels, badges)
-- [ ] Streak milestone rewards
-- [ ] Problem count achievements
-- [ ] Smoother UI + micro-animations
-- [ ] Better visibility + discoverability
-- [ ] More problems across all difficulty tiers
+| | Performance | Accessibility | Best practices | SEO |
+|---|---|---|---|---|
+| Mobile | 88 | 100 | 100 | 100 |
+| Desktop | 98 | 100 | 100 | 100 |
 
----
+## Tests
 
-## ⚙️ Local Setup
+| Suite | Count | Covers |
+|---|---|---|
+| Jest | 85 | API validation, code runner, judge problems |
+| Integration, with a real in-memory MongoDB | 14 | progress, submissions, seeding, migrations |
+| Production image checks | 21 | sandbox attacks, judging in all five languages |
 
 ```bash
-# 1. Clone
+npm test   # the first two suites; CI runs all three
+```
+
+The runner tests need Python, gcc, g++ and a JDK on your machine.
+
+## Run locally
+
+Needs Node.js 22. You do not need a database or any API keys to try it.
+
+```bash
 git clone https://github.com/rupesh1285/Developers.git
 cd Developers
-
-# 2. Install — Backend (dependencies live in the root package.json)
 npm install
-
-# 3. Install — Frontend
-cd finalist-client && npm install
+npm run dev:local          # API on port 5000 with sample data in a temporary database
 ```
 
-Create `/server/.env`:
-
-```env
-MONGO_URI=your_mongodb_atlas_uri
-JWT_SECRET=your_jwt_secret
-GOOGLE_CLIENT_ID=your_google_client_id
-GOOGLE_CLIENT_SECRET=your_google_client_secret
-GITHUB_CLIENT_ID=your_github_client_id
-GITHUB_CLIENT_SECRET=your_github_client_secret
-GEMINI_API_KEY=your_gemini_api_key
-```
+In a second terminal:
 
 ```bash
-# 4. Run
-# Terminal 1 — Backend
-node server/index.js
-
-# Terminal 2 — Frontend
-cd finalist-client && npm run dev
+cd finalist-client
+npm install
+npm run dev:local          # open http://localhost:5173
 ```
 
-No database? Run `npm run dev:local` in the root and in `finalist-client` to use sample data in a temporary in-memory MongoDB.
+Sign up with any email address. Google and GitHub sign-in and the AI tutor need real keys.
 
-> Frontend → `http://localhost:5173` · Backend → `http://localhost:5000`
+> Outside the production image, submitted code runs with your own user's permissions. Do not expose a local server to others.
 
----
+<details>
+<summary>Run with your own database and keys</summary>
 
-## 👤 Author
+Create `server/.env`:
 
-<div align="center">
+```env
+MONGO_URI=
+JWT_SECRET=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+GEMINI_API_KEY=
+ADMIN_EMAILS=          # optional, comma-separated: who may edit problems
+```
 
-**Rupesh Agarwal**
-*IIIT Sonepat · Full-Stack Developer · Open to Opportunities*
+Create `finalist-client/.env.local` with `VITE_API_URL=http://localhost:5000`. Then run `npm run seed` once to add sample problems, `npm start` for the API, and `npm run dev` in `finalist-client`.
 
-[![GitHub](https://img.shields.io/badge/GitHub-rupesh1285-181717?style=flat-square&logo=github)](https://github.com/rupesh1285)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-rupesh--agarwal-0077B5?style=flat-square&logo=linkedin)](https://linkedin.com/in/rupesh-agarwal-64164228a)
-[![Email](https://img.shields.io/badge/Email-rupeshagarwal728%40gmail.com-EA4335?style=flat-square&logo=gmail)](mailto:rupeshagarwal728@gmail.com)
+</details>
 
-*© 2026 Finalist · Built with obsession, shipped with pride.*
+## API
 
-</div>
+27 endpoints in 7 route modules. The main ones:
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/auth/signup`, `/api/auth/login` | Create an account, sign in |
+| GET | `/api/auth/google`, `/api/auth/github` | Start OAuth sign-in |
+| GET | `/api/problems`, `/api/problems/:id` | List problems, read one |
+| POST | `/api/run` | Run code with input |
+| GET, POST | `/api/submit/:problemId` | Read the input format, submit a solution |
+| POST | `/api/progress/toggle-solved/:problemId` | Mark solved or unsolved |
+| GET | `/api/progress/analytics` | Streak, heatmap and topic data |
+| GET | `/api/workspace/:problemId` | Load saved code and chat |
+| POST | `/api/ai/ask` | Ask the AI tutor |
+
+## Author
+
+Rupesh Agarwal, IIIT Sonepat · [GitHub](https://github.com/rupesh1285) · [LinkedIn](https://linkedin.com/in/rupesh-agarwal-64164228a) · [Email](mailto:rupeshagarwal728@gmail.com)

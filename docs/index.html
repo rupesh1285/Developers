@@ -265,7 +265,7 @@
   <div class="badge-row">
     <span class="badge badge-green"><span class="pulse-dot"></span>Live on Vercel</span>
     <span class="badge badge-blue">Open Source</span>
-    <span class="badge badge-gold">Lighthouse 95</span>
+    <span class="badge badge-gold">Lighthouse 98</span>
     <span class="badge badge-purple">AI Powered</span>
   </div>
   <h1 class="hero-title">Finalist</h1>
@@ -284,9 +284,9 @@
   <div class="container">
     <div class="stats-grid reveal">
       <div class="stat-card"><span class="stat-num" data-count="207">0</span><span class="stat-label">Problems</span></div>
-      <div class="stat-card"><span class="stat-num" data-count="25">0</span><span class="stat-label">API Endpoints</span></div>
-      <div class="stat-card"><span class="stat-num" data-count="20">0</span><span class="stat-label">Active Users</span></div>
-      <div class="stat-card"><span class="stat-num" data-count="6">0</span><span class="stat-label">Route Modules</span></div>
+      <div class="stat-card"><span class="stat-num" data-count="27">0</span><span class="stat-label">API Endpoints</span></div>
+      <div class="stat-card"><span class="stat-num" data-count="5">0</span><span class="stat-label">Languages</span></div>
+      <div class="stat-card"><span class="stat-num" data-count="7">0</span><span class="stat-label">Route Modules</span></div>
       <div class="stat-card"><span class="stat-num" data-count="16">0</span><span class="stat-label">Week Heatmap</span></div>
     </div>
   </div>
@@ -303,7 +303,7 @@
       <div class="feature-card reveal">
         <span class="feature-icon">🧠</span>
         <div class="feature-title">AI Tutor — Problem Aware</div>
-        <div class="feature-desc">Gemini API receives your full problem statement, difficulty, tags, and your live code from the editor. Hints adapt to your actual solution approach in real time.</div>
+        <div class="feature-desc">The Gemini API receives the problem name, your question and your live code from the editor, so hints fit the solution you are writing.</div>
       </div>
       <div class="feature-card reveal">
         <span class="feature-icon">📊</span>
@@ -346,9 +346,9 @@
         <div class="ring-wrap">
           <svg class="ring-svg" viewBox="0 0 100 100" width="100" height="100" aria-hidden="true">
             <circle class="ring-bg" cx="50" cy="50" r="40"/>
-            <circle class="ring-fill" cx="50" cy="50" r="40" stroke="#10b981" data-score="95"/>
+            <circle class="ring-fill" cx="50" cy="50" r="40" stroke="#10b981" data-score="98"/>
           </svg>
-          <span class="ring-score" aria-label="Performance score 95">95</span>
+          <span class="ring-score" aria-label="Performance score 98">98</span>
         </div>
         <div class="lh-label">Performance</div>
       </div>
@@ -384,11 +384,11 @@
       </div>
     </div>
     <div class="reveal" style="display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:13px;">
-      <span style="color:var(--accent3)">⚡ Sub-1s FCP</span>
+      <span style="color:var(--accent3)">FCP 0.9 s</span>
       <span style="color:var(--muted)">·</span>
-      <span style="color:var(--accent3)">⚡ Sub-1s LCP</span>
+      <span style="color:var(--accent3)">LCP 0.9 s</span>
       <span style="color:var(--muted)">·</span>
-      <span style="color:var(--muted)">Lazy loading · Bundle splitting · Asset compression</span>
+      <span style="color:var(--muted)">Landing page, desktop, median of 3 runs. Mobile performance: 88</span>
     </div>
   </div>
 </section>
@@ -482,24 +482,24 @@
   <div class="container">
     <p class="section-label reveal">Backend</p>
     <h2 class="section-title reveal">API Endpoints</h2>
-    <p class="reveal" style="color:var(--muted);font-size:14px;margin-bottom:24px;font-family:var(--mono);">25+ endpoints across 6 route modules. A selection:</p>
+    <p class="reveal" style="color:var(--muted);font-size:14px;margin-bottom:24px;font-family:var(--mono);">27 endpoints in 7 route modules. A selection:</p>
     <div class="table-wrap reveal">
       <table class="endpoints-table">
         <thead>
           <tr><th>Method</th><th>Endpoint</th><th>Description</th></tr>
         </thead>
         <tbody>
-          <tr><td><span class="method post">POST</span></td><td class="endpoint-path">/api/auth/register</td><td class="endpoint-desc">Register new user with hashed password</td></tr>
+          <tr><td><span class="method post">POST</span></td><td class="endpoint-path">/api/auth/signup</td><td class="endpoint-desc">Register new user with hashed password</td></tr>
           <tr><td><span class="method post">POST</span></td><td class="endpoint-path">/api/auth/login</td><td class="endpoint-desc">Login, returns signed JWT</td></tr>
           <tr><td><span class="method get">GET</span></td><td class="endpoint-path">/api/auth/google</td><td class="endpoint-desc">Initiate Google OAuth 2.0 flow</td></tr>
-          <tr><td><span class="method get">GET</span></td><td class="endpoint-path">/api/problems</td><td class="endpoint-desc">Fetch all problems with filters</td></tr>
-          <tr><td><span class="method put">PUT</span></td><td class="endpoint-path">/api/problems/:id/solve</td><td class="endpoint-desc">Mark solved, update streak + heatmap</td></tr>
-          <tr><td><span class="method get">GET</span></td><td class="endpoint-path">/api/analytics/heatmap</td><td class="endpoint-desc">16-week activity data for current user</td></tr>
-          <tr><td><span class="method post">POST</span></td><td class="endpoint-path">/api/ai/hint</td><td class="endpoint-desc">Send problem + live code to Gemini</td></tr>
-          <tr><td><span class="method put">PUT</span></td><td class="endpoint-path">/api/workspace/:problemId</td><td class="endpoint-desc">Autosave user code (1.5s debounce)</td></tr>
+          <tr><td><span class="method get">GET</span></td><td class="endpoint-path">/api/problems</td><td class="endpoint-desc">List all problems</td></tr>
+          <tr><td><span class="method post">POST</span></td><td class="endpoint-path">/api/progress/toggle-solved/:problemId</td><td class="endpoint-desc">Mark solved or unsolved</td></tr>
+          <tr><td><span class="method get">GET</span></td><td class="endpoint-path">/api/progress/analytics</td><td class="endpoint-desc">Streak, 16-week heatmap and topic data</td></tr>
+          <tr><td><span class="method post">POST</span></td><td class="endpoint-path">/api/ai/ask</td><td class="endpoint-desc">Send problem + live code to Gemini</td></tr>
+          <tr><td><span class="method post">POST</span></td><td class="endpoint-path">/api/workspace/code/:problemId</td><td class="endpoint-desc">Autosave user code (1.5s debounce)</td></tr>
         </tbody>
       </table>
-      <div class="more-endpoints">+ 17 more endpoints across auth, streak, analytics, and workspace modules</div>
+      <div class="more-endpoints">See the README for more endpoints</div>
     </div>
   </div>
 </section>
@@ -522,12 +522,13 @@
         <div class="roadmap-item done-item"><span class="check">✓</span>Real-time bubble topic analytics</div>
         <div class="roadmap-item done-item"><span class="check">✓</span>Day-based streak system</div>
         <div class="roadmap-item done-item"><span class="check">✓</span>CI/CD via GitHub Actions</div>
-        <div class="roadmap-item done-item"><span class="check">✓</span>Lighthouse 95 · Sub-1s FCP + LCP</div>
+        <div class="roadmap-item done-item"><span class="check">✓</span>Lighthouse 98 on desktop, 88 on mobile</div>
       </div>
       <div class="roadmap-card next reveal">
-        <div class="roadmap-version">🚀 V2 — Starting Now</div>
+        <div class="roadmap-version">🚀 V2 — In Progress</div>
         <div class="roadmap-title">Level Up</div>
-        <div class="roadmap-item next-item"><span class="check">◦</span>Code runner (5+ languages)</div>
+        <div class="roadmap-item done-item"><span class="check">✓</span>Sandboxed code runner (5 languages)</div>
+        <div class="roadmap-item done-item"><span class="check">✓</span>Submit with a verdict on 20 problems</div>
         <div class="roadmap-item next-item"><span class="check">◦</span>Achievement system (XP + badges)</div>
         <div class="roadmap-item next-item"><span class="check">◦</span>Streak milestones + rewards</div>
         <div class="roadmap-item next-item"><span class="check">◦</span>Problem count achievements</div>
@@ -555,29 +556,16 @@
 
     <div class="step-title reveal"><span class="step-num">2</span>Install dependencies</div>
     <div class="code-block reveal">
-      <span class="code-comment"># Frontend</span><br>
-      <span class="code-cmd">cd</span> client &amp;&amp; <span class="code-cmd">npm install</span><br><br>
-      <span class="code-comment"># Backend</span><br>
-      <span class="code-cmd">cd</span> ../server &amp;&amp; <span class="code-cmd">npm install</span>
+      <span class="code-cmd">npm install</span><br>
+      <span class="code-cmd">npm --prefix finalist-client install</span>
     </div>
 
-    <div class="step-title reveal"><span class="step-num">3</span>Configure environment variables</div>
-    <div class="code-block reveal">
-      <span class="code-comment"># /server/.env</span><br>
-      <span class="code-key">MONGO_URI</span>=your_mongodb_atlas_uri<br>
-      <span class="code-key">JWT_SECRET</span>=your_jwt_secret<br>
-      <span class="code-key">GOOGLE_CLIENT_ID</span>=your_google_client_id<br>
-      <span class="code-key">GOOGLE_CLIENT_SECRET</span>=your_google_client_secret<br>
-      <span class="code-key">GITHUB_CLIENT_ID</span>=your_github_client_id<br>
-      <span class="code-key">GEMINI_API_KEY</span>=your_gemini_api_key
-    </div>
-
-    <div class="step-title reveal"><span class="step-num">4</span>Run the app</div>
+    <div class="step-title reveal"><span class="step-num">3</span>Run with sample data (no database or keys needed)</div>
     <div class="code-block reveal">
       <span class="code-comment"># Terminal 1 — Backend</span><br>
-      <span class="code-cmd">cd</span> server &amp;&amp; <span class="code-cmd">npm run dev</span><br><br>
+      <span class="code-cmd">npm run dev:local</span><br><br>
       <span class="code-comment"># Terminal 2 — Frontend</span><br>
-      <span class="code-cmd">cd</span> client &amp;&amp; <span class="code-cmd">npm run dev</span>
+      <span class="code-cmd">npm --prefix finalist-client run dev:local</span>
     </div>
 
     <div class="reveal" style="margin-top:8px;padding:16px 20px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2);border-radius:8px;font-family:var(--mono);font-size:13px;color:var(--accent3);">

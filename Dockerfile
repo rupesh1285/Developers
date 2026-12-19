@@ -29,6 +29,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 COPY server ./server
+# The sandbox user must not read the app, which includes the hidden tests
+RUN chmod 700 /app
 
 ENV NODE_ENV=production
 EXPOSE 5000

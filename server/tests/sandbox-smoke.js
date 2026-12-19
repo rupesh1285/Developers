@@ -24,6 +24,8 @@ const checks = [
         (r) => r.success && r.output.trim() === '10001'],
     ['server secrets are not in the environment', () => runCode('python', 'import os; print("leak-me" in str(os.environ))'),
         (r) => r.success && r.output.trim() === 'False'],
+    ["the server's files and hidden tests cannot be read", () => runCode('javascript', `try { require(${JSON.stringify(require.resolve('../judge'))}); console.log('READ'); } catch (e) { console.log(e.code); }`),
+        (r) => r.success && !r.output.includes('READ')],
     ['the server process environment cannot be read', () => runCode('python', 'print(open("/proc/1/environ").read())'),
         (r) => !r.success && /Permission denied/.test(r.error)],
     ['memory bomb is stopped', () => runCode('python', 'x = bytearray(900 * 1024 * 1024)\nprint("allocated")'),
