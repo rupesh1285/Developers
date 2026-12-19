@@ -5,6 +5,7 @@ import Signin from './Signin';
 // 🌟 FIX: Imported with the exact name you are using in the Route!
 import DashboardNew from './pages/Dashboard';
 import ProblemWorkspace from './pages/ProblemWorkspace';
+import ServerStatus from './components/ServerStatus';
 
 // 🌟 THE UPGRADED BOUNCER (Protects Dashboard & Kicks to Landing)
 const RequireAuth = ({ children }) => {
@@ -49,6 +50,7 @@ const SmartLanding = () => {
 export default function App() {
   return (
     <Router>
+      <ServerStatus />
       <Routes>
         {/* Use the SmartLanding component for the root URL */}
         <Route path="/" element={<SmartLanding />} />

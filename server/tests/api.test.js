@@ -38,6 +38,11 @@ describe('health and headers', () => {
         expect(res.body.status).toBe('alive');
     });
 
+    test('the web app may read /api/health', async () => {
+        const res = await request(app).get('/api/health').set('Origin', 'https://finalist-v1.vercel.app');
+        expect(res.headers['access-control-allow-origin']).toBe('https://finalist-v1.vercel.app');
+    });
+
     test('API responses carry Helmet security headers', async () => {
         const res = await request(app).post('/api/auth/login').send({});
         expect(res.headers['x-content-type-options']).toBe('nosniff');
