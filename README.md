@@ -49,7 +49,7 @@
 
 | 📚 Problems | 🔌 API Endpoints | 💻 Runner Languages | 📦 Route Modules |
 |:-----------:|:----------------:|:--------:|:----------------:|
-| **207** | **27** | **5** (C, C++, Java, Python, JS) | **6** |
+| **207** | **27** | **5** (C, C++, Java, Python, JS) | **7** |
 
 </div>
 
