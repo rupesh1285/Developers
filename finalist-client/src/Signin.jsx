@@ -277,7 +277,7 @@ export default function Signin() {
                 <div className="desktop-layout" style={{ display: 'flex' }}>
                     <div className="left-panel">
                         <div className="panel-top">
-                            <img src="/assets/logo.png" className="logo" alt="FINALIST Logo" />
+                            <Link to="/" className="text-logo">FINALIST</Link>
                             <div className="login-badge">
                                 <span className="muted-text">New to FINALIST?</span>
                                 <Link to="/signup" className="nav-signin-btn">Sign Up <i className="ri-arrow-right-line"></i></Link>
@@ -308,7 +308,7 @@ export default function Signin() {
                     <div className="mobile-top-stage">
                         <div className="runes-container" id="runes-container"></div>
                         <div className="mobile-nav">
-                            <img src="/assets/logo.png" className="logo" alt="FINALIST Logo" />
+                            <Link to="/" className="text-logo">FINALIST</Link>
                             <div className="mobile-badge">
                                 <span className="muted-text">New to FINALIST?</span>
                                 <Link to="/signup" className="nav-signin-btn">Sign Up <i className="ri-arrow-right-line"></i></Link>

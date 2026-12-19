@@ -210,7 +210,7 @@ export default function Landing() {
 
                 <div className="feature-pills">
                     <div className="pill"><i className="ri-code-box-line"></i> 200+ Problems</div>
-                    <div className="pill"><i class="ri-pie-chart-line"></i> Instant Analytics</div>
+                    <div className="pill"><i className="ri-pie-chart-line"></i> Instant Analytics</div>
                     <div className="pill"><i className="ri-timer-line"></i> Built-in Timer</div>
                 </div>
 

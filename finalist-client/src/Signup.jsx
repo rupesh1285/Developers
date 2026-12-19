@@ -771,7 +771,7 @@ export default function Signup() {
         <div className="desktop-layout" style={{ display: 'flex' }}>
           <div className="left-panel">
             <div className="panel-top">
-              <a href="#" className="text-logo">FINALIST</a>
+              <a href="/" className="text-logo">FINALIST</a>
               <div className="login-badge">
                 <span className="muted-text">Already a FINALIST?</span>
                 <Link to="/signin" className="nav-signin-btn">Sign In <i className="ri-arrow-right-line"></i></Link>
@@ -808,7 +808,7 @@ export default function Signup() {
           <div className="mobile-top-stage">
             <div className="runes-container" id="runes-container"></div>
             <div className="mobile-nav">
-              <a href="#" className="text-logo">FINALIST</a>
+              <a href="/" className="text-logo">FINALIST</a>
               <div className="mobile-badge">
                 <span className="muted-text">Already a FINALIST?</span>
                 <Link to="/signin" className="nav-signin-btn">Sign In <i className="ri-arrow-right-line"></i></Link>

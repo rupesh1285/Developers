@@ -89,9 +89,13 @@ body {
     align-items: center;
 }
 
-.logo {
-    height: 40px;
-    object-fit: contain;
+.text-logo {
+    font-size: clamp(16px, 2vw, 22px);
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: 1px;
+    text-decoration: none;
+    white-space: nowrap;
 }
 
 .login-badge {
@@ -207,30 +211,6 @@ body {
 @keyframes lightSweep {
     to {
         background-position: 0% center;
-    }
-}
-
-.form-subtitle::after {
-    content: '_';
-    display: inline-block;
-    margin-left: 4px;
-    color: var(--accent);
-    animation: blinkCursor 1s step-end infinite;
-}
-
-.form-subtitle.finished::after {
-    display: none;
-}
-
-@keyframes blinkCursor {
-
-    0%,
-    100% {
-        opacity: 1;
-    }
-
-    50% {
-        opacity: 0;
     }
 }
 
@@ -863,9 +843,6 @@ input:focus {
         top: 25px;
     }
 
-    .logo {
-        height: 32px;
-    }
 
     .login-badge {
         gap: 8px;
@@ -1063,9 +1040,6 @@ input:focus {
         z-index: 100;
     }
 
-    .mobile-nav .logo {
-        height: clamp(22px, 5vw, 30px);
-    }
 
     .mobile-badge {
         display: flex;

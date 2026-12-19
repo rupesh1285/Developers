@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import VerdictPanel from './VerdictPanel';
+import Dropdown from './Dropdown';
 
 const editorStyles = `
   /* Force CodeMirror to respect flex container and hide scrollbars */
@@ -13,7 +14,7 @@ const editorStyles = `
   /* Mark as Solved button */
   .ws-solve-btn {
     display: flex; align-items: center; gap: 6px;
-    padding: 5px 14px; border-radius: 6px; border: 1px solid;
+    height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid;
     font-size: 12px; font-weight: 600; cursor: pointer;
     transition: all 0.2s; white-space: nowrap;
   }
@@ -29,9 +30,9 @@ const editorStyles = `
   /* Premium Run button - Blue/Purple gradient */
   .ws-run-btn {
     display: flex; align-items: center; gap: 6px;
-    padding: 4px 14px; border-radius: 6px; border: none;
-    font-size: 11px; font-weight: 700; cursor: pointer;
-    background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+    height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid transparent;
+    font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%) border-box;
     color: #fff; transition: all 0.2s; letter-spacing: 0.3px;
     box-shadow: 0 0 0 rgba(59, 130, 246, 0);
   }
@@ -61,7 +62,7 @@ const editorStyles = `
   /* IDE header */
   .ws-ide-header {
     display: flex; align-items: center; gap: 10px; padding: 0 14px;
-    height: 32px; flex-shrink: 0;
+    height: 40px; flex-shrink: 0;
     background: rgba(13, 17, 23, 0.8); border-bottom: 1px solid #21262d;
     margin: 0;
   }
@@ -71,6 +72,22 @@ const editorStyles = `
     padding-right: 10px; border-right: 1px solid #21262d;
   }
   .ws-ide-header .header-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+
+  .ws-reset-btn {
+    width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; cursor: pointer;
+    background: transparent; border: 1px solid rgba(255,255,255,0.12); color: #8b949e; font-size: 13px; transition: all 0.2s;
+  }
+  .ws-reset-btn:hover { color: #c9d1d9; border-color: #8b949e; }
+
+  @media (max-width: 900px) {
+    .ws-ide-header { height: 52px; padding: 0 10px; gap: 6px; }
+    .ws-ide-header .header-title, .ws-btn-extra { display: none; }
+    .ws-ide-header .header-right { gap: 6px; }
+    .ws-ide-header .v2-select.small .v2-pill, .ws-solve-btn, .ws-run-btn, .ws-reset-btn { height: 36px; }
+    .ws-reset-btn { width: 36px; }
+    .ws-solve-btn, .ws-run-btn { padding: 0 10px; }
+    .ws-console-tab { font-size: 13px; padding: 0 14px; }
+  }
 `;
 
 export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef, isSolved, onToggleSolved, judge, onAccepted }) {
@@ -81,7 +98,6 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
     return localStorage.getItem('finalist_global_lang') || localStorage.getItem(`finalist_lang_${problem?._id}`) || 'javascript';
   };
   const [language, setLanguage] = useState(getInitialLang());
-  const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
   const [output, setOutput] = useState(null);
   const [runError, setRunError] = useState(null);
@@ -104,7 +120,6 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
   const rightPaneRef = useRef(null);
   const editorRef = useRef(null);
   const codeCacheRef = useRef({});
-  const langPillRef = useRef(null);
 
   // Derived collapse states — snap precisely at 0/100, strips now 32px
   const isEditorCollapsed  = editorHeightPct < 1;
@@ -169,29 +184,23 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
     }
   }, [isEditorCollapsed]);
 
-  useEffect(() => {
-    const handleClickOutside = (e) => { if (langPillRef.current && !langPillRef.current.contains(e.target)) setLangMenuOpen(false); };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
   // Vertical console resizer
   useEffect(() => {
     const handleMouseMove = (e) => {
       if (!isConsoleResizing || !rightPaneRef.current) return;
       const rect = rightPaneRef.current.getBoundingClientRect();
-      // Subtract the 32px header height
-      const relY = e.clientY - rect.top - 32;
-      const availH = rect.height - 32;
+      const headerHeight = rightPaneRef.current.querySelector('.ws-ide-header').offsetHeight;
+      const relY = e.clientY - rect.top - headerHeight;
+      const availH = rect.height - headerHeight;
       let pct = (relY / availH) * 100;
       if (pct < 2) pct = 0;
       else if (pct > 98) pct = 100;
       setEditorHeightPct(pct);
     };
     const handleMouseUp = () => { if (isConsoleResizing) setIsConsoleResizing(false); };
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleMouseUp);
-    return () => { document.removeEventListener('mousemove', handleMouseMove); document.removeEventListener('mouseup', handleMouseUp); };
+    document.addEventListener('pointermove', handleMouseMove);
+    document.addEventListener('pointerup', handleMouseUp);
+    return () => { document.removeEventListener('pointermove', handleMouseMove); document.removeEventListener('pointerup', handleMouseUp); };
   }, [isConsoleResizing]);
 
   // Sync editorHeightPct to sessionStorage when it changes
@@ -233,7 +242,6 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
     setLanguage(newLang);
     localStorage.setItem(`finalist_lang_${problem?._id}`, newLang);
     localStorage.setItem('finalist_global_lang', newLang); // 🌟 Update global preference
-    setLangMenuOpen(false);
   };
 
   // Results must be visible even if the console was collapsed
@@ -319,29 +327,16 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
             <i className="ri-code-s-slash-line" style={{ fontSize: '13px', color: '#58a6ff' }}></i>
             Code Space
           </div>
-          <div ref={langPillRef} className={`v2-pill ${langMenuOpen ? 'active' : ''}`}
-            style={{ height: '22px', padding: '0 8px' }}
-            onClick={() => setLangMenuOpen(!langMenuOpen)} role="button" tabIndex={0}
-            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLangMenuOpen(!langMenuOpen); } }}>
-            <span className="v2-pill-text" style={{ fontSize: '11px' }}>{LANG_MAP[language] || 'JavaScript'}</span>
-            <i className="ri-arrow-down-s-line v2-pill-icon" style={{ fontSize: '12px' }}></i>
-            <div className="v2-dropdown" style={{ top: '26px' }}>
-              {Object.entries(LANG_MAP).map(([val, label]) => (
-                <button key={val} className="v2-dropdown-item" type="button"
-                  style={{ fontSize: '11px', padding: '6px 12px' }}
-                  onClick={(e) => { e.stopPropagation(); handleLangChange(val); }}>{label}</button>
-              ))}
-            </div>
-          </div>
+          <Dropdown small label="Language" value={language} onChange={handleLangChange} options={Object.entries(LANG_MAP)} />
           <div className="header-right">
             <button className={`ws-solve-btn ${isSolved ? 'solved' : 'unsolved'}`}
-              style={{ padding: '4px 12px', fontSize: '11px' }} onClick={onToggleSolved}>
+              aria-pressed={isSolved} aria-label="Solved" onClick={onToggleSolved}>
               <i className={isSolved ? 'ri-checkbox-circle-fill' : 'ri-checkbox-blank-circle-line'} style={{ fontSize: '13px' }}></i>
-              {isSolved ? 'Solved' : 'Mark Solved'}
+              <span className="ws-btn-extra">{isSolved ? 'Solved' : 'Mark Solved'}</span>
             </button>
             <button 
-              className="ws-run-btn" 
-              style={{ background: 'transparent', border: '1px solid #21262d', color: '#8b949e', padding: '4px 8px' }} 
+              className="ws-reset-btn"
+              aria-label="Reset code"
               onClick={handleResetCode}
               title="Reset to Default Code"
             >
@@ -349,7 +344,7 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
             </button>
             <button className="ws-run-btn" onClick={handleRunCode} disabled={isBusy}>
               <i className={isRunning ? 'ri-loader-4-line ri-spin' : 'ri-play-fill'}></i>
-              {isRunning ? 'Running…' : 'Run Code'}
+              <span>{isRunning ? 'Running…' : <>Run<span className="ws-btn-extra"> Code</span></>}</span>
             </button>
             {judge?.supported && (
               <button className="ws-run-btn ws-submit-btn" onClick={handleSubmit} disabled={isBusy}>
@@ -379,8 +374,8 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
 
         {/* ── HORIZONTAL RESIZER ── */}
         <div
-          onMouseDown={(e) => { e.preventDefault(); setIsConsoleResizing(true); }}
-          style={{ height: '10px', flexShrink: 0, cursor: 'row-resize', zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', margin: '-2px 0',
+          onPointerDown={(e) => { e.preventDefault(); setIsConsoleResizing(true); }}
+          style={{ touchAction: 'none', height: '10px', flexShrink: 0, cursor: 'row-resize', zIndex: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative', margin: '-2px 0',
             background: isConsoleResizing
               ? 'linear-gradient(to right, transparent, rgba(88,166,255,0.3) 30%, rgba(88,166,255,0.3) 70%, transparent)'
               : 'linear-gradient(to right, transparent, rgba(88,166,255,0.07) 30%, rgba(88,166,255,0.07) 70%, transparent)',

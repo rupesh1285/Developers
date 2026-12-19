@@ -4,6 +4,7 @@ import CodeEditor from '../components/CodeEditor';
 import AiTutor from '../components/AiTutor';
 import DOMPurify from 'dompurify';
 import { fetchAnalytics } from '../utils/analytics';
+import useMediaQuery from '../utils/useMediaQuery';
 import '../dashboard.css';
 
 // ── Inline styles for the workspace-specific elements ────────────────────────
@@ -83,6 +84,14 @@ const wsStyles = `
   }
   .ws-tab.active { color: #c9d1d9; border-bottom-color: #58a6ff; }
   .ws-tab:hover:not(.active) { color: #c9d1d9; }
+
+  /* Narrow screens show one pane at a time */
+  .ws-pane-switch { display: flex; flex-shrink: 0; border-bottom: 1px solid #30363d; background: #161b22; }
+  .ws-pane-switch button {
+    flex: 1; height: 44px; background: none; border: none; border-bottom: 2px solid transparent;
+    color: #8b949e; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .ws-pane-switch button.active { color: #fff; border-bottom-color: #58a6ff; }
 `;
 
 export default function ProblemWorkspace() {
@@ -100,6 +109,8 @@ export default function ProblemWorkspace() {
     return saved !== null ? parseFloat(saved) : 45;
   });
   const [isDragging, setIsDragging] = useState(false);
+  const isNarrow = useMediaQuery('(max-width: 900px)');
+  const [narrowPane, setNarrowPane] = useState('problem');
 
   // Star & Solved states (synced with localStorage/API)
   const [isStarred, setIsStarred] = useState(false);
@@ -278,6 +289,11 @@ export default function ProblemWorkspace() {
     };
   }, [isDragging]);
 
+  // CodeMirror can't measure itself while hidden
+  useEffect(() => {
+    if (isNarrow && narrowPane === 'code') cmInstanceRef.current?.refresh();
+  }, [isNarrow, narrowPane]);
+
   // Cleanup topic timer on unmount
   useEffect(() => { return () => clearTimeout(topicTimerRef.current); }, []);
 
@@ -401,9 +417,9 @@ export default function ProblemWorkspace() {
   };
 
   // ── DERIVED ───────────────────────────────────────────────────────────────
-  const isLeftCollapsed  = leftWidthPct === 0;
-  const isRightCollapsed = leftWidthPct === 100;
-  const actualLeftWidth  = isLeftCollapsed ? '32px' : isRightCollapsed ? 'calc(100% - 32px)' : `${leftWidthPct}%`;
+  const isLeftCollapsed  = !isNarrow && leftWidthPct === 0;
+  const isRightCollapsed = !isNarrow && leftWidthPct === 100;
+  const actualLeftWidth  = isNarrow ? '100%' : isLeftCollapsed ? '32px' : isRightCollapsed ? 'calc(100% - 32px)' : `${leftWidthPct}%`;
 
   // ── EARLY RETURNS ────────────────────────────────────────────────────────
   if (isLoading && !problem) {
@@ -430,7 +446,7 @@ export default function ProblemWorkspace() {
   return (
     <>
       <style>{wsStyles}</style>
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', backgroundColor: '#0d1117', color: '#c9d1d9', overflow: 'hidden' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100dvh', backgroundColor: '#0d1117', color: '#c9d1d9', overflow: 'hidden' }}>
 
         {/* WIDER TOP BAR */}
         <div style={{ 
@@ -449,11 +465,12 @@ export default function ProblemWorkspace() {
           <div style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
             <button
               onClick={() => navigate('/problems')}
+              aria-label="Back to dashboard"
               style={{ background: 'none', border: 'none', color: '#8b949e', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: '600', transition: 'color 0.2s', textTransform: 'uppercase', letterSpacing: '0.8px' }}
               onMouseEnter={e => e.currentTarget.style.color = '#fff'}
               onMouseLeave={e => e.currentTarget.style.color = '#8b949e'}
             >
-              <i className="ri-arrow-left-s-line" style={{ fontSize: '18px' }}></i> Dashboard
+              <i className="ri-arrow-left-s-line" style={{ fontSize: '18px' }}></i> {!isNarrow && 'Dashboard'}
             </button>
           </div>
 
@@ -528,13 +545,22 @@ export default function ProblemWorkspace() {
           </div>
         </div>
 
+        {isNarrow && (
+          <div className="ws-pane-switch" role="tablist" aria-label="Workspace">
+            {[['problem', 'Problem'], ['code', 'Code']].map(([pane, label]) => (
+              <button key={pane} type="button" role="tab" aria-selected={narrowPane === pane}
+                className={narrowPane === pane ? 'active' : ''} onClick={() => setNarrowPane(pane)}>{label}</button>
+            ))}
+          </div>
+        )}
+
         {/* WORKSPACE */}
         <div
           ref={workspaceRef}
           style={{ display: 'flex', flexGrow: 1, overflow: 'hidden', userSelect: isDragging ? 'none' : 'auto', cursor: isDragging ? 'col-resize' : 'auto' }}
         >
           {/* ── LEFT PANE ── */}
-          <div style={{ width: actualLeftWidth, display: 'flex', flexDirection: 'column', backgroundColor: '#0d1117', transition: isDragging ? 'none' : 'width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)', overflow: 'hidden', flexShrink: 0 }}>
+          <div style={{ width: actualLeftWidth, display: isNarrow && narrowPane !== 'problem' ? 'none' : 'flex', flexDirection: 'column', backgroundColor: '#0d1117', transition: isDragging ? 'none' : 'width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)', overflow: 'hidden', flexShrink: 0 }}>
             {isLeftCollapsed ? (
               <div className="ws-strip" style={{ width: '32px' }} onClick={() => setLeftWidthPct(30)}>
                 <i className="ri-file-list-3-line" style={{ fontSize: '15px' }}></i>
@@ -602,7 +628,7 @@ export default function ProblemWorkspace() {
 
                       {problem.examples && problem.examples.length > 0 && (
                         <div style={{ marginBottom: '28px' }}>
-                          <h3 style={{ color: '#fff', fontSize: '13px', fontWeight: '700', marginBottom: '14px', textTransform: 'uppercase', letterSpacing: '0.5px', color: '#8b949e' }}>Examples</h3>
+                          <h3 style={{ fontSize: '13px', fontWeight: '700', marginBottom: '14px', textTransform: 'uppercase', letterSpacing: '0.5px', color: '#8b949e' }}>Examples</h3>
                           {problem.examples.map((ex, idx) => (
                             <div key={idx} style={{ marginBottom: '16px' }}>
                               <p style={{ color: '#8b949e', fontSize: '12px', fontWeight: '600', marginBottom: '6px' }}>Example {idx + 1}:</p>
@@ -659,13 +685,15 @@ export default function ProblemWorkspace() {
           </div>
 
           {/* ── PREMIUM RESIZER ── */}
-          <div
-            className={`ws-resizer ${isDragging ? 'dragging' : ''}`}
-            onMouseDown={handleMouseDown}
-          />
+          {!isNarrow && (
+            <div
+              className={`ws-resizer ${isDragging ? 'dragging' : ''}`}
+              onMouseDown={handleMouseDown}
+            />
+          )}
 
           {/* ── RIGHT PANE ── */}
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', backgroundColor: '#0d1117', minWidth: 0, overflow: 'hidden', margin: 0, padding: 0 }}>
+          <div style={{ flex: 1, display: isNarrow && narrowPane !== 'code' ? 'none' : 'flex', flexDirection: 'column', backgroundColor: '#0d1117', minWidth: 0, overflow: 'hidden', margin: 0, padding: 0 }}>
             {isRightCollapsed ? (
               <div className="ws-strip right" style={{ width: '32px' }} onClick={() => setLeftWidthPct(45)}>
                 <i className="ri-code-line" style={{ fontSize: '15px' }}></i>

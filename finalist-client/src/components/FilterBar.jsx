@@ -1,4 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import Dropdown from './Dropdown';
+
+const DIFFICULTIES = [['Difficulty', 'All Difficulties'], ...['Basic', 'Easy', 'Medium', 'Hard'].map(d => [d, d])];
+const STATUSES = ['All Problems', 'Solved', 'Unsolved', 'Starred'].map(s => [s, s]);
 
 export default React.memo(function FilterBar({
   searchQuery, onSearchChange,
@@ -8,8 +13,6 @@ export default React.memo(function FilterBar({
   allTags
 }) {
   // 🌟 UI STATE ISOLATION: These no longer trigger global list re-renders!
-  const [diffOpen, setDiffOpen] = useState(false);
-  const [statusOpen, setStatusOpen] = useState(false);
   const [topicMenuOpen, setTopicMenuOpen] = useState(false);
   const [topicSearch, setTopicSearch] = useState('');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -59,7 +62,6 @@ export default React.memo(function FilterBar({
   // Click Outside Handler
   useEffect(() => {
     const handleClickOutside = (e) => {
-      if (!e.target.closest('.v2-pill')) { setDiffOpen(false); setStatusOpen(false); }
       if (topicMenuRef.current && !topicMenuRef.current.contains(e.target) && !e.target.closest('#topic-btn')) setTopicMenuOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -68,10 +70,6 @@ export default React.memo(function FilterBar({
 
   return (
     <>
-      {mobileFiltersOpen && (
-        <div className={`mobile-filter-overlay ${mobileFiltersOpen ? 'active' : ''}`} onClick={() => setMobileFiltersOpen(false)} />
-      )}
-
       <div className="filters-section">
         <div className="search-wrapper">
           <i className="ri-search-line search-icon"></i>
@@ -101,7 +99,11 @@ export default React.memo(function FilterBar({
           )}
         </button>
 
-        <div className={`filters-actions ${mobileFiltersOpen ? 'mobile-open' : ''}`} id="filters-actions" role="dialog" aria-label="Filters">
+        {/* In <body>: ancestors with a transform would trap position: fixed */}
+        {mobileFiltersOpen && createPortal(
+          <>
+        <div className="mobile-filter-overlay active" onClick={() => setMobileFiltersOpen(false)} />
+        <div className="filters-actions mobile-open" id="filters-actions" role="dialog" aria-label="Filters">
           <div className="filter-sheet-header">
             <span className="filter-sheet-title">Filters</span>
             <button className="filter-sheet-close" type="button" onClick={() => setMobileFiltersOpen(false)} aria-label="Close filters">
@@ -110,15 +112,15 @@ export default React.memo(function FilterBar({
           </div>
           <div className="filter-sheet-body">
             <div className="filter-sheet-label">Difficulty</div>
-            {['Difficulty', 'Basic', 'Easy', 'Medium', 'Hard'].map(diff => (
+            {DIFFICULTIES.map(([diff, text]) => (
               <button key={diff} type="button" className={`filter-sheet-option ${diffFilter === diff ? 'selected' : ''}`} onClick={() => { onDiffChange(diff); }}>
-                <span>{diff === 'Difficulty' ? 'All Difficulties' : diff}</span>
+                <span>{text}</span>
                 <i className="ri-check-line filter-check"></i>
               </button>
             ))}
             <div className="filter-sheet-divider"></div>
             <div className="filter-sheet-label">Status</div>
-            {['All Problems', 'Solved', 'Unsolved', 'Starred'].map(status => (
+            {STATUSES.map(([status]) => (
               <button key={status} type="button" className={`filter-sheet-option ${statusFilter === status ? 'selected' : ''}`} onClick={() => { onStatusChange(status); }}>
                 <span>{status}</span>
                 <i className="ri-check-line filter-check"></i>
@@ -146,39 +148,18 @@ export default React.memo(function FilterBar({
             </div>
           </div>
         </div>
+          </>,
+          document.body
+        )}
 
         <div className="v2-filter-group">
-          <div
-            className={`v2-pill ${diffOpen ? 'active' : ''}`}
-            onClick={() => { setDiffOpen(!diffOpen); setStatusOpen(false); setTopicMenuOpen(false); }}
-            aria-expanded={diffOpen}
-          >
-            <span className="v2-pill-text">{diffFilter}</span>
-            <i className="ri-arrow-down-s-line v2-pill-icon"></i>
-            <div className="v2-dropdown">
-              {['Difficulty', 'Basic', 'Easy', 'Medium', 'Hard'].map(diff => (
-                <button key={diff} type="button" className="v2-dropdown-item" onClick={(e) => { e.stopPropagation(); onDiffChange(diff); setDiffOpen(false); }}>{diff}</button>
-              ))}
-            </div>
-          </div>
-          <div
-            className={`v2-pill ${statusOpen ? 'active' : ''}`}
-            onClick={() => { setStatusOpen(!statusOpen); setDiffOpen(false); setTopicMenuOpen(false); }}
-            aria-expanded={statusOpen}
-          >
-            <span className="v2-pill-text">{statusFilter}</span>
-            <i className="ri-arrow-down-s-line v2-pill-icon"></i>
-            <div className="v2-dropdown">
-              {['All Problems', 'Solved', 'Unsolved', 'Starred'].map(status => (
-                <button key={status} type="button" className="v2-dropdown-item" onClick={(e) => { e.stopPropagation(); onStatusChange(status); setStatusOpen(false); }}>{status}</button>
-              ))}
-            </div>
-          </div>
+          <Dropdown label="Difficulty" value={diffFilter} onChange={onDiffChange} options={DIFFICULTIES} />
+          <Dropdown label="Status" value={statusFilter} onChange={onStatusChange} options={STATUSES} />
           <div className="filter-pill-wrapper" style={{ position: 'relative' }} ref={topicMenuRef}>
             <button
               type="button"
               className={`icon-btn filter-trigger ${selectedTags.length > 0 || topicMenuOpen ? 'active-filter' : ''}`}
-              onClick={() => { setTopicMenuOpen(!topicMenuOpen); setDiffOpen(false); setStatusOpen(false); }}
+              onClick={() => { setTopicMenuOpen(!topicMenuOpen); }}
               aria-expanded={topicMenuOpen}
               aria-label="Filter by topics"
             >
