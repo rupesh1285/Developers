@@ -4,11 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "icons": "node scripts/build-icons.mjs",
+    "predev": "npm run icons",
     "dev": "vite",
+    "predev:local": "npm run icons",
+    "dev:local": "vite --mode localapi",
+    "prebuild": "npm run icons",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview",
-    "dev:local": "vite --mode localapi"
+    "preview": "vite preview"
   },
   "dependencies": {
     "codemirror": "^5.65.21",
@@ -27,6 +31,8 @@
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
+    "remixicon": "^3.5.0",
+    "subset-font": "^2.10.0",
     "vite": "^8.0.1"
   }
 }

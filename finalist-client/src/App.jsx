@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import './generated/icons.css';
 import Landing from './Landing';
 import Signup from './Signup';
 import Signin from './Signin';
