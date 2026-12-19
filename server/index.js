@@ -1,7 +1,6 @@
 require("dotenv").config({ path: require("path").join(__dirname, ".env") });
 const { dedupeProgress, migrationStatus } = require("./migrations/dedupeProgress");
 const { mergeDuplicateProblems } = require("./migrations/mergeDuplicateProblems");
-const { removeBenchAccounts, benchStatus } = require("./migrations/removeBenchAccounts");
 const crypto = require("crypto");
 const express = require("express");
 const mongoose = require("mongoose");
@@ -58,7 +57,6 @@ app.get('/api/health', (req, res) => {
         status: 'alive',
         mongo: mongoStates[mongoose.connection.readyState] || "unknown",
         progressIndex: migrationStatus.uniqueIndex,
-        benchCleanup: benchStatus,
         commit: (process.env.RENDER_GIT_COMMIT || 'local').slice(0, 7),
         time: new Date().toISOString()
     });
@@ -205,7 +203,6 @@ async function connectDB() {
       if (!migrationStatus.checked) {
         dedupeProgress()
           .then(mergeDuplicateProblems)
-          .then(removeBenchAccounts)
           .catch((e) => console.error("[migration] failed:", e.message));
       }
     } catch (err) {
