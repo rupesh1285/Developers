@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
+import CodeMirror from 'codemirror';
+import 'codemirror/addon/edit/closebrackets';
+import 'codemirror/mode/javascript/javascript';
+import 'codemirror/mode/python/python';
+import 'codemirror/mode/clike/clike';
+import 'codemirror/lib/codemirror.css';
+import 'codemirror/theme/dracula.css';
 import VerdictPanel from './VerdictPanel';
 import Dropdown from './Dropdown';
 
@@ -153,10 +160,10 @@ export default React.memo(function CodeEditor({ problem, isActive, cmInstanceRef
   }, [problem]);
 
   useEffect(() => {
-    if (!editorRef.current || !window.CodeMirror) return;
+    if (!editorRef.current) return;
     if (cmInstanceRef.current) { try { cmInstanceRef.current.toTextArea(); } catch (e) {} cmInstanceRef.current = null; }
     const token = localStorage.getItem('token');
-    cmInstanceRef.current = window.CodeMirror.fromTextArea(editorRef.current, {
+    cmInstanceRef.current = CodeMirror.fromTextArea(editorRef.current, {
       mode: language, theme: "dracula", lineNumbers: true, autoCloseBrackets: true, indentUnit: 4, lineWrapping: true
     });
     const initialCode = codeCacheRef.current[language] || BOILERPLATES[language] || BOILERPLATES["javascript"];

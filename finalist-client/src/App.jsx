@@ -1,11 +1,15 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Landing from './Landing';
 import Signup from './Signup';
 import Signin from './Signin';
-// 🌟 FIX: Imported with the exact name you are using in the Route!
-import DashboardNew from './pages/Dashboard';
-import ProblemWorkspace from './pages/ProblemWorkspace';
 import ServerStatus from './components/ServerStatus';
+// Loaded with the first page: the style sheets share base rules, so their order must not change
+import './dashboard.css';
+
+// Visitors who are not signed in never download the dashboard or the code editor
+const DashboardNew = lazy(() => import('./pages/Dashboard'));
+const ProblemWorkspace = lazy(() => import('./pages/ProblemWorkspace'));
 
 // 🌟 THE UPGRADED BOUNCER (Protects Dashboard & Kicks to Landing)
 const RequireAuth = ({ children }) => {
@@ -51,6 +55,7 @@ export default function App() {
   return (
     <Router>
       <ServerStatus />
+      <Suspense fallback={null}>
       <Routes>
         {/* Use the SmartLanding component for the root URL */}
         <Route path="/" element={<SmartLanding />} />
@@ -81,6 +86,7 @@ export default function App() {
         {/* Catch-all: If they type a random URL, send them to the landing page */}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </Router>
   );
 }

@@ -7,15 +7,6 @@ export default defineConfig({
     target: 'esnext',
     // 🌟 THE FIX: Removed `minify: 'terser'`. Vite will now default to its built-in esbuild!
     cssCodeSplit: true,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            return 'vendor'; 
-          }
-        }
-      }
-    }
   },
   server: {
     proxy: {
